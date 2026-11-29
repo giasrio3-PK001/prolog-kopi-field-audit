@@ -159,7 +159,7 @@ try{
     currentUserEmail = session.user.email || '';
 
     // Role and outlet scope come from Supabase records, not hard-coded email addresses.
-    const roleResult = await db.from('user_roles').select('role').eq('user_id', session.user.id).eq('is_active', true);
+    const roleResult = await db.from('user_roles').select('role').eq('user_id', session.user.id);
     if(roleResult.error) throw new Error('USER ROLE: ' + roleResult.error.message);
     currentRole = resolveRole((roleResult.data || []).map(row => row.role));
     if(currentRole === 'UNKNOWN') throw new Error('Akun belum memiliki role aktif yang dikenali. Hubungi GM.');
