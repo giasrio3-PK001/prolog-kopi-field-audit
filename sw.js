@@ -1,4 +1,4 @@
-const CACHE = 'prolog-field-audit-v3';
+const CACHE = 'prolog-field-audit-v4-evidence-path';
 
 const ASSETS = [
   './',

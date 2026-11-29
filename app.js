@@ -753,7 +753,19 @@ async function uploadEvidence(dataUrl){
   const fileName=`evidence/${Date.now()}-${crypto.randomUUID()}.jpg`;
   const {error}=await db.storage.from('audit-evidence').upload(fileName,blob,{contentType:'image/jpeg',upsert:false});
   if(error) throw error;
-  return db.storage.from('audit-evidence').getPublicUrl(fileName).data.publicUrl;
+  // Simpan path Storage, bukan public URL, agar format data siap untuk tahap
+  // berikutnya ketika bucket evidence diubah menjadi private.
+  return fileName;
+}
+
+function evidenceDisplayUrl(value){
+  const stored=String(value||'').trim();
+  if(!stored) return '';
+  // Kompatibilitas untuk evidence lama berbentuk URL dan data URL offline.
+  if(/^(https?:\/\/|data:image\/|blob:)/i.test(stored)) return stored;
+  // Path baru (contoh: evidence/....jpg) diubah menjadi URL tampilan.
+  if(!db) return '';
+  return db.storage.from('audit-evidence').getPublicUrl(stored).data.publicUrl || '';
 }
 function compressImage(file){
   return new Promise((resolve,reject)=>{
@@ -1259,9 +1271,10 @@ function showAuditDetail(a){
     ` : '';
   };
 
-  const evidenceUrls = Array.isArray(a.evidence_urls) && a.evidence_urls.length
+  const evidenceValues = Array.isArray(a.evidence_urls) && a.evidence_urls.length
     ? a.evidence_urls.filter(url=>typeof url==='string' && url.trim())
     : (a.evidence_url ? [a.evidence_url] : []);
+  const evidenceUrls = evidenceValues.map(evidenceDisplayUrl).filter(Boolean);
   const photo = evidenceUrls.length ? `
     <div style="margin-bottom:20px">
       <div style="font-size:13px;font-weight:800;margin-bottom:9px">
