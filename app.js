@@ -758,14 +758,71 @@ async function uploadEvidence(dataUrl){
   return fileName;
 }
 
-function evidenceDisplayUrl(value){
+const EVIDENCE_SIGNED_URL_TTL_SECONDS = 300;
+
+function evidenceStoragePath(value){
   const stored=String(value||'').trim();
-  if(!stored) return '';
-  // Kompatibilitas untuk evidence lama berbentuk URL dan data URL offline.
-  if(/^(https?:\/\/|data:image\/|blob:)/i.test(stored)) return stored;
-  // Path baru (contoh: evidence/....jpg) diubah menjadi URL tampilan.
-  if(!db) return '';
-  return db.storage.from('audit-evidence').getPublicUrl(stored).data.publicUrl || '';
+  if(!stored) return {kind:'none'};
+
+  // Data URL/blob hanya digunakan untuk data lokal/offline.
+  if(/^(data:image\/|blob:)/i.test(stored)) return {kind:'direct',url:stored};
+
+  if(/^https?:\/\//i.test(stored)){
+    try{
+      const parsed=new URL(stored);
+      const configuredOrigin=cfg.SUPABASE_URL ? new URL(cfg.SUPABASE_URL).origin : '';
+      const markers=[
+        '/storage/v1/object/public/audit-evidence/',
+        '/storage/v1/object/sign/audit-evidence/',
+        '/storage/v1/object/authenticated/audit-evidence/'
+      ];
+
+      // Hanya URL dari project Supabase yang sedang dikonfigurasi yang
+      // diekstrak menjadi path. URL eksternal lama tidak diubah.
+      if(parsed.origin===configuredOrigin){
+        for(const marker of markers){
+          const index=parsed.pathname.indexOf(marker);
+          if(index>=0){
+            const encodedPath=parsed.pathname.slice(index+marker.length);
+            return {kind:'path',path:decodeURIComponent(encodedPath)};
+          }
+        }
+      }
+
+      return {kind:'direct',url:stored};
+    }catch(err){
+      console.warn('URL evidence lama tidak valid:',err?.message||err);
+      return {kind:'none'};
+    }
+  }
+
+  return {kind:'path',path:stored};
+}
+
+function isSafeEvidenceStoragePath(path){
+  if(typeof path!=='string' || !path || path.startsWith('/') || path.includes('\\')) return false;
+  if(/[\u0000-\u001f?#]/.test(path)) return false;
+  const segments=path.split('/');
+  if(segments.length<2 || segments[0]!=='evidence') return false;
+  return segments.every(segment=>segment && segment!=='.' && segment!=='..');
+}
+
+async function evidenceDisplayUrl(value){
+  const resolved=evidenceStoragePath(value);
+  if(resolved.kind==='none') return '';
+  if(resolved.kind==='direct') return resolved.url;
+  if(!isSafeEvidenceStoragePath(resolved.path)) return '';
+  if(!db || !onlineMode) return '';
+
+  try{
+    const {data,error}=await db.storage.from('audit-evidence')
+      .createSignedUrl(resolved.path,EVIDENCE_SIGNED_URL_TTL_SECONDS);
+    if(error) throw error;
+    return data?.signedUrl || '';
+  }catch(err){
+    console.warn('Gagal membuat signed URL evidence:',err?.message||err);
+    return '';
+  }
 }
 function compressImage(file){
   return new Promise((resolve,reject)=>{
@@ -1216,7 +1273,7 @@ function renderSopControl(){
   openSop(state.selectedSop || rows[0]?.sop_code || state.sops[0]?.code);
 }
 
-function showAuditDetail(a){
+async function showAuditDetail(a){
   const old=document.getElementById('auditDetailModal');
   if(old){
     old.__auditClose?.();
@@ -1274,7 +1331,10 @@ function showAuditDetail(a){
   const evidenceValues = Array.isArray(a.evidence_urls) && a.evidence_urls.length
     ? a.evidence_urls.filter(url=>typeof url==='string' && url.trim())
     : (a.evidence_url ? [a.evidence_url] : []);
-  const evidenceUrls = evidenceValues.map(evidenceDisplayUrl).filter(Boolean);
+  // Signed URLs dibuat hanya setelah row audit yang mengaitkan path dengan
+  // outlet/role dapat dibaca oleh user melalui RLS public.audits.
+  const evidenceUrls = (await Promise.all(evidenceValues.map(evidenceDisplayUrl))).filter(Boolean);
+  const failedEvidenceCount = Math.max(0,evidenceValues.length-evidenceUrls.length);
   const photo = evidenceUrls.length ? `
     <div style="margin-bottom:20px">
       <div style="font-size:13px;font-weight:800;margin-bottom:9px">
@@ -1285,7 +1345,20 @@ function showAuditDetail(a){
           <img src="${esc(url)}" alt="Foto bukti audit ${idx+1}" loading="lazy" style="display:block;width:100%;height:150px;object-fit:cover;background:#f2f4f7;border:1px solid #eaecf0;border-radius:12px">
         </a>`).join('')}
       </div>
-      <div style="font-size:11px;color:#667085;margin-top:6px">Ketuk foto untuk melihat ukuran penuh.</div>
+      <div style="font-size:11px;color:#667085;margin-top:6px">Ketuk foto untuk melihat ukuran penuh. Signed URL berlaku 5 menit.</div>
+      ${failedEvidenceCount?`<div style="font-size:12px;color:#93370d;margin-top:8px">${failedEvidenceCount} foto tidak dapat diakses karena signed URL gagal dibuat.</div>`:''}
+    </div>
+  ` : evidenceValues.length ? `
+    <div style="
+      padding:18px;
+      background:#fffaeb;
+      border:1px solid #fedf89;
+      border-radius:12px;
+      color:#93370d;
+      margin-bottom:18px;
+      text-align:center;
+    ">
+      Foto evidence tercatat, tetapi signed URL tidak berhasil dibuat. Periksa izin Storage dan akses audit ini.
     </div>
   ` : `
     <div style="
