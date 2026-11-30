@@ -157,3 +157,18 @@
 @media(max-width:600px){.performance-filters,.performance-summary-grid{grid-template-columns:1fr}.crew-performance-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.crew-profile-top{align-items:flex-start}.performance-sop-summary{padding:11px}.performance-indicator-row{grid-template-columns:1fr}.performance-indicator-row>.badge{justify-self:start}.performance-history{grid-column:1}}
 
 .performance-trend-section{border:1px solid var(--line);border-radius:13px;padding:13px;margin:14px 0}.performance-trend-section h3{font-size:14px;margin:0 0 8px}.performance-trend-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,.4fr);gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.performance-trend-row>div:first-child{display:flex;flex-direction:column;gap:3px}.performance-trend-row strong{font-size:11px}.performance-trend-row small{font-size:9px}.performance-trend-value{text-align:right}.performance-trend-value>b{font-size:13px}.performance-trend-value .bar{margin-top:4px}
+
+
+/* ROLE CHANGE REQUESTS */
+.role-request-form-card{margin-top:14px}
+.role-request-list{display:grid;gap:10px}
+.role-request-card{border:1px solid var(--line);border-radius:13px;background:#fff;padding:14px;min-width:0}
+.role-request-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.role-request-head>div{min-width:0;overflow-wrap:anywhere}
+.role-request-meta{font-size:11px;color:var(--muted);margin-top:5px}
+.role-request-change{display:flex;justify-content:space-between;gap:12px;align-items:center;border-top:1px solid var(--line);margin-top:12px;padding-top:11px;font-size:12px}
+.role-request-change span{color:var(--muted)}
+.role-request-change strong{font-size:14px}
+.role-request-note{font-size:12px;line-height:1.5;white-space:pre-wrap;color:var(--muted);margin:10px 0 0;overflow-wrap:anywhere}
+.role-request-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+@media(max-width:600px){.role-request-head{flex-direction:column}.role-request-actions{justify-content:stretch}.role-request-actions button{flex:1}}

@@ -107,6 +107,7 @@
       <button class="tab" data-tab="coaching">Coaching</button>
       <button class="tab" data-tab="performance">Crew Performance</button>
       <button class="tab" data-tab="master">Master Data</button>
+      <button class="tab" data-tab="rolechange" id="roleChangeTab">Pengajuan Role</button>
     </nav>
 
     <section id="tab-dashboard" class="tab-panel active">
@@ -342,6 +343,41 @@
             <p class="master-note">Perubahan hanya mengubah nama pada data master, tidak menghapus audit atau coaching yang telah tersimpan.</p>
           </div>
         </div>
+      </div>
+    </section>
+
+    <section id="tab-rolechange" class="tab-panel">
+      <div class="card">
+        <div class="section-kicker">ROLE MANAGEMENT</div>
+        <h2>Pengajuan &amp; Approval Role</h2>
+        <p id="roleRequestIntro" class="master-note">Perubahan role akun hanya berlaku setelah disetujui GM.</p>
+      </div>
+      <div id="roleRequestFormCard" class="card role-request-form-card">
+        <h3>Ajukan Perubahan Role</h3>
+        <form id="roleRequestForm">
+          <div class="master-fields">
+            <label class="full">Role yang Diajukan
+              <select id="roleRequestRole" required>
+                <option value="">Pilih role tujuan</option>
+                <option value="om">OM</option>
+                <option value="hr">HR</option>
+                <option value="spv_area">SPV Area</option>
+                <option value="headbar">Headbar</option>
+              </select>
+            </label>
+            <label class="full">Alasan Pengajuan
+              <textarea id="roleRequestNotes" rows="3" maxlength="1000" placeholder="Jelaskan alasan perubahan role"></textarea>
+            </label>
+          </div>
+          <button class="primary-btn" type="submit" id="roleRequestSubmitBtn">Kirim Pengajuan</button>
+        </form>
+      </div>
+      <div class="card section-gap">
+        <div class="card-head">
+          <div><div class="section-kicker" id="roleRequestListKicker">RIWAYAT</div><h2 id="roleRequestListTitle">Riwayat Pengajuan Saya</h2></div>
+          <button class="ghost-btn" id="refreshRoleRequestsBtn" type="button">Refresh</button>
+        </div>
+        <div id="roleRequestList" class="role-request-list data-table"><div class="empty">Memuat permohonan...</div></div>
       </div>
     </section>
   </main>
