@@ -23,6 +23,7 @@ const state = {
   roleChangeError: '',
   roleRequestCrews: [],
   roleRequestCrewError: '',
+  roleRequestCrewSource: '',
   lastSync: null,
   selectedSop: seed.sops?.[0]?.code || null
 };
@@ -2039,22 +2040,63 @@ function roleRequestCrewRows(){
     position:c.crew_position || c.position || 'Staff'
   })).filter(c=>c.crew_id);
 }
+
+function buildRoleRequestCrewFallbackRows(){
+  // Fallback to the current-assignment rows already loaded by the application.
+  // Master position is preferred because the bulk normalization changed crews.position first.
+  const masterById=new Map((state.crewMasters || []).map(m=>[String(m.crew_id || ''),m]));
+  return (state.crews || []).map(assignment=>{
+    const id=String(assignment.crew_id || '');
+    const master=masterById.get(id) || {};
+    return {
+      crew_id:id,
+      crew_name:assignment.name || assignment.crew_name || master.name || id,
+      outlet_name:assignment.outlet || assignment.outlet_name || master.outlet || '',
+      crew_position:master.position || master.master_position || assignment.master_position || assignment.assignment_position || assignment.position || 'Staff'
+    };
+  }).filter(row=>row.crew_id && row.outlet_name);
+}
+
 async function loadRoleRequestCrews(){
   if(!db || !onlineMode || !currentUserId) return;
+  let rpcRows=[];
+  let rpcError=null;
   try{
     const {data,error}=await db.rpc('list_role_request_crews');
     if(error) throw error;
-    state.roleRequestCrews=(data || []).map(row=>({
-      crew_id:String(row.crew_id || ''),
-      crew_name:row.crew_name || '',
-      outlet_name:row.outlet_name || '',
-      crew_position:row.crew_position || ''
-    })).filter(row=>row.crew_id);
-    state.roleRequestCrewError='';
+    rpcRows=(data || []).filter(row=>row && row.crew_id);
   }catch(err){
-    state.roleRequestCrews=[];
-    state.roleRequestCrewError=err?.message || 'Gagal memuat daftar crew.';
-    console.warn('Daftar crew pengajuan tidak dapat dimuat:',state.roleRequestCrewError);
+    rpcError=err;
+  }
+
+  const masterById=new Map((state.crewMasters || []).map(m=>[String(m.crew_id || ''),m]));
+  if(rpcRows.length){
+    state.roleRequestCrews=rpcRows.map(row=>{
+      const master=masterById.get(String(row.crew_id)) || {};
+      return {
+        crew_id:String(row.crew_id || ''),
+        crew_name:row.crew_name || row.name || master.name || '',
+        outlet_name:row.outlet_name || row.outlet || '',
+        // Master and current assignment are synchronized by SQL migration v5.
+        // Prefer master only as a compatibility bridge for rows created before sync.
+        crew_position:master.position || row.crew_position || row.position || ''
+      };
+    });
+    state.roleRequestCrewError='';
+    state.roleRequestCrewSource='rpc';
+  }else{
+    const fallbackRows=buildRoleRequestCrewFallbackRows();
+    if(fallbackRows.length){
+      state.roleRequestCrews=fallbackRows;
+      state.roleRequestCrewError='';
+      state.roleRequestCrewSource='rls_scoped_fallback';
+      console.warn('RPC daftar crew kosong/gagal; menggunakan penempatan aktif yang dibaca melalui RLS.',rpcError?.message || 'RPC returned 0 rows');
+    }else{
+      state.roleRequestCrews=[];
+      state.roleRequestCrewError=rpcError?.message || 'RPC berhasil tetapi tidak ada penempatan crew aktif yang dapat dibaca. Periksa sinkronisasi posisi dan assignment outlet.';
+      state.roleRequestCrewSource='empty';
+      if(rpcError) console.warn('Daftar crew pengajuan tidak dapat dimuat:',state.roleRequestCrewError);
+    }
   }
   renderRoleRequestFormOptions();
 }
@@ -2070,7 +2112,7 @@ function renderRoleRequestFormOptions(){
   }
   crews.sort((a,b)=>`${a.outlet} ${a.name}`.localeCompare(`${b.outlet} ${b.name}`));
   const crewPlaceholder=state.roleRequestCrewError
-    ? 'Gagal memuat crew — periksa pesan error'
+    ? 'Daftar crew belum tersedia — '+state.roleRequestCrewError
     : (currentRole==='HEADBAR' ? 'Tidak ada crew Part-time di outlet ini' : 'Belum ada crew aktif');
   crewSelect.innerHTML='<option value="">'+(crews.length?'Pilih crew':crewPlaceholder)+'</option>'+crews.map(c=>
     `<option value="${esc(c.crew_id)}">${esc(c.name)} · ${esc(c.outlet||'Outlet tidak diketahui')} · ${esc(c.position)}</option>`
@@ -2189,7 +2231,7 @@ function renderAll(){
 
         onlineMode = false;
         currentUserEmail=''; currentUserId=''; currentRole='UNKNOWN'; currentUserOutletNames=new Set();
-        state.roleChangeRequests=[]; state.roleChangeError=''; state.roleRequestCrews=[]; state.roleRequestCrewError='';
+        state.roleChangeRequests=[]; state.roleChangeError=''; state.roleRequestCrews=[]; state.roleRequestCrewError=''; state.roleRequestCrewSource='';
         btn.remove();
         showLoginScreen();
       });
