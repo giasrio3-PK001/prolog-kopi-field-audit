@@ -21,6 +21,8 @@ const state = {
   sopProgress: [],
   roleChangeRequests: [],
   roleChangeError: '',
+  roleRequestCrews: [],
+  roleRequestCrewError: '',
   lastSync: null,
   selectedSop: seed.sops?.[0]?.code || null
 };
@@ -251,6 +253,7 @@ if(actions.error) throw new Error('COACHING_ACTIONS: ' + actions.error.message);
     initLookups();
     state.lastSync = new Date();
     onlineMode = true;
+    await loadRoleRequestCrews();
     await loadRoleChangeRequests();
 
     hideLoginScreen();
@@ -2029,12 +2032,31 @@ function canApproveRoleRequests(){
   return ['GM','OM','OM_HR_SPV'].includes(currentRole);
 }
 function roleRequestCrewRows(){
-  return (state.crews || []).map(c=>({
+  return (state.roleRequestCrews || []).map(c=>({
     crew_id:String(c.crew_id || ''),
-    name:c.name || c.crew_name || String(c.crew_id || ''),
-    outlet:c.outlet || '',
-    position:currentCrewPosition(c)
+    name:c.crew_name || c.name || String(c.crew_id || ''),
+    outlet:c.outlet_name || c.outlet || '',
+    position:c.crew_position || c.position || 'Staff'
   })).filter(c=>c.crew_id);
+}
+async function loadRoleRequestCrews(){
+  if(!db || !onlineMode || !currentUserId) return;
+  try{
+    const {data,error}=await db.rpc('list_role_request_crews');
+    if(error) throw error;
+    state.roleRequestCrews=(data || []).map(row=>({
+      crew_id:String(row.crew_id || ''),
+      crew_name:row.crew_name || '',
+      outlet_name:row.outlet_name || '',
+      crew_position:row.crew_position || ''
+    })).filter(row=>row.crew_id);
+    state.roleRequestCrewError='';
+  }catch(err){
+    state.roleRequestCrews=[];
+    state.roleRequestCrewError=err?.message || 'Gagal memuat daftar crew.';
+    console.warn('Daftar crew pengajuan tidak dapat dimuat:',state.roleRequestCrewError);
+  }
+  renderRoleRequestFormOptions();
 }
 function renderRoleRequestFormOptions(){
   const crewSelect=$('roleRequestCrew');
@@ -2047,9 +2069,13 @@ function renderRoleRequestFormOptions(){
     crews=crews.filter(c=>permittedOutlets.has(norm(c.outlet)) && positionKey(c.position)==='parttime');
   }
   crews.sort((a,b)=>`${a.outlet} ${a.name}`.localeCompare(`${b.outlet} ${b.name}`));
-  crewSelect.innerHTML='<option value="">Pilih crew</option>'+crews.map(c=>
+  const crewPlaceholder=state.roleRequestCrewError
+    ? 'Gagal memuat crew — periksa pesan error'
+    : (currentRole==='HEADBAR' ? 'Tidak ada crew Part-time di outlet ini' : 'Belum ada crew aktif');
+  crewSelect.innerHTML='<option value="">'+(crews.length?'Pilih crew':crewPlaceholder)+'</option>'+crews.map(c=>
     `<option value="${esc(c.crew_id)}">${esc(c.name)} · ${esc(c.outlet||'Outlet tidak diketahui')} · ${esc(c.position)}</option>`
   ).join('');
+  crewSelect.disabled=!!state.roleRequestCrewError || crews.length===0;
   if(crews.some(c=>c.crew_id===oldCrew)) crewSelect.value=oldCrew;
 
   const choices=currentRole==='HEADBAR'
@@ -2163,7 +2189,7 @@ function renderAll(){
 
         onlineMode = false;
         currentUserEmail=''; currentUserId=''; currentRole='UNKNOWN'; currentUserOutletNames=new Set();
-        state.roleChangeRequests=[]; state.roleChangeError='';
+        state.roleChangeRequests=[]; state.roleChangeError=''; state.roleRequestCrews=[]; state.roleRequestCrewError='';
         btn.remove();
         showLoginScreen();
       });
@@ -2182,7 +2208,10 @@ function switchTab(tab){
   if(tab==='dashboard') renderDashboard();
   if(tab==='master') renderMasterData();
   if(tab==='performance') renderCrewPerformance();
-  if(tab==='rolechange') loadRoleChangeRequests();
+  if(tab==='rolechange'){
+    loadRoleRequestCrews();
+    loadRoleChangeRequests();
+  }
 }
 
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
@@ -2233,8 +2262,9 @@ $('roleRequestForm')?.addEventListener('submit',async e=>{
   }
 });
 $('refreshRoleRequestsBtn')?.addEventListener('click',async()=>{
+  await loadRoleRequestCrews();
   await loadRoleChangeRequests();
-  showToast(state.roleChangeError?'Gagal memuat pengajuan.':'Daftar pengajuan diperbarui.');
+  showToast(state.roleChangeError?'Gagal memuat pengajuan.':state.roleRequestCrewError?'Gagal memuat daftar crew.':'Daftar crew dan pengajuan diperbarui.');
 });
 $('roleRequestList')?.addEventListener('click',async e=>{
   const btn=e.target.closest('[data-role-review]');
@@ -2261,6 +2291,7 @@ $('roleRequestList')?.addEventListener('click',async e=>{
       else state.crews=crewRows || [];
       const {data:masterRows,error:masterError}=await db.from('crews').select('*').order('crew_id');
       if(!masterError) state.crewMasters=masterRows || [];
+      await loadRoleRequestCrews();
     }
     await loadRoleChangeRequests();
     renderAll();
