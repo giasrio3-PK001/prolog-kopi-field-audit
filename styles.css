@@ -172,3 +172,89 @@
 .role-request-note{font-size:12px;line-height:1.5;white-space:pre-wrap;color:var(--muted);margin:10px 0 0;overflow-wrap:anywhere}
 .role-request-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
 @media(max-width:600px){.role-request-head{flex-direction:column}.role-request-actions{justify-content:stretch}.role-request-actions button{flex:1}}
+
+
+/* ROLE WORKFLOW V2 — form jabatan crew dan panel approval */
+.role-request-form-card h3{
+  margin:0 0 14px;
+  font-size:15px;
+  line-height:1.35;
+}
+.role-request-form-card .master-fields{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+}
+.role-request-form-card .master-fields label{
+  min-width:0;
+  line-height:1.4;
+}
+.role-request-form-card .master-fields label.full{
+  grid-column:1/-1;
+}
+.role-request-form-card select,
+.role-request-form-card textarea{
+  width:100%;
+  min-width:0;
+}
+.role-request-form-card textarea{
+  min-height:88px;
+  line-height:1.5;
+}
+.role-request-form-card .primary-btn{
+  width:100%;
+  max-width:340px;
+}
+.role-request-card{
+  overflow:hidden;
+}
+.role-request-head strong{
+  display:block;
+  font-size:12px;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+}
+.role-request-change{
+  min-width:0;
+  flex-wrap:wrap;
+}
+.role-request-change span{
+  min-width:0;
+  flex:1 1 180px;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+}
+.role-request-change strong{
+  flex:0 1 auto;
+  text-align:right;
+  overflow-wrap:anywhere;
+}
+.role-request-actions button{
+  min-width:104px;
+}
+#roleRequestList .empty{
+  line-height:1.55;
+}
+@media(max-width:600px){
+  .role-request-form-card .master-fields{
+    grid-template-columns:1fr;
+  }
+  .role-request-form-card .master-fields label.full{
+    grid-column:auto;
+  }
+  .role-request-form-card .primary-btn{
+    max-width:none;
+  }
+  .role-request-change{
+    align-items:flex-start;
+    flex-direction:column;
+    gap:6px;
+  }
+  .role-request-change strong{
+    text-align:left;
+  }
+  .role-request-actions button{
+    min-width:0;
+  }
+}
+
