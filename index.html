@@ -142,6 +142,7 @@
           <label>Crew<select id="crew" required></select></label>
           <label>Jabatan<select id="position" required>
   <option value="">Pilih jabatan</option>
+  <option>SPV Area</option>
   <option>Outlet Leader</option>
   <option>Headbar</option>
   <option>Assistant Head Bar</option>
@@ -285,7 +286,7 @@
                 <label>Nama Crew<input id="masterCrewName" required maxlength="150" placeholder="Nama lengkap"></label>
                 <label class="full">Outlet Penempatan<select id="masterCrewOutlet" required></select></label>
                 <label class="full">Jabatan<select id="masterCrewPosition" required>
-                  <option value="">Pilih jabatan</option><option>Outlet Leader</option><option>Headbar</option><option>Assistant Head Bar</option><option>Fulltime</option><option>Part time</option>
+                  <option value="">Pilih jabatan</option><option>SPV Area</option><option>Outlet Leader</option><option>Headbar</option><option>Assistant Head Bar</option><option>Fulltime</option><option>Part time</option>
                 </select></label>
                 <label class="full">Tanggal Mulai<input id="masterCrewStartDate" type="date" required></label>
                 <label class="full">Catatan<textarea id="masterCrewNotes" rows="2" placeholder="Catatan penempatan (opsional)"></textarea></label>
@@ -310,7 +311,7 @@
               <div class="master-inline-form">
                 <label class="full">Crew Aktif<select id="crewMoveCrew" required></select></label>
                 <label class="full">Outlet Tujuan<select id="crewMoveOutlet" required></select></label>
-                <label>Jabatan Baru<select id="crewMovePosition" required><option value="">Pilih jabatan</option><option>Outlet Leader</option><option>Headbar</option><option>Assistant Head Bar</option><option>Fulltime</option><option>Part time</option></select></label>
+                <label>Jabatan Baru<select id="crewMovePosition" required><option value="">Pilih jabatan</option><option>SPV Area</option><option>Outlet Leader</option><option>Headbar</option><option>Assistant Head Bar</option><option>Fulltime</option><option>Part time</option></select></label>
                 <label>Tanggal Mulai<input id="crewMoveStartDate" type="date" required></label>
                 <label class="full">Catatan<textarea id="crewMoveNotes" rows="2" placeholder="Alasan / catatan perpindahan"></textarea></label>
                 <button class="primary-btn full" type="submit">Simpan Perpindahan</button>
@@ -323,7 +324,7 @@
               <div class="master-inline-form">
                 <label class="full">Crew Nonaktif<select id="crewReactivateCrew" required></select></label>
                 <label class="full">Outlet Penempatan<select id="crewReactivateOutlet" required></select></label>
-                <label>Jabatan<select id="crewReactivatePosition" required><option value="">Pilih jabatan</option><option>Outlet Leader</option><option>Headbar</option><option>Assistant Head Bar</option><option>Fulltime</option><option>Part time</option></select></label>
+                <label>Jabatan<select id="crewReactivatePosition" required><option value="">Pilih jabatan</option><option>SPV Area</option><option>Outlet Leader</option><option>Headbar</option><option>Assistant Head Bar</option><option>Fulltime</option><option>Part time</option></select></label>
                 <label>Tanggal Mulai<input id="crewReactivateStartDate" type="date" required></label>
                 <label class="full">Catatan<textarea id="crewReactivateNotes" rows="2" placeholder="Catatan aktivasi kembali"></textarea></label>
                 <button class="primary-btn full" type="submit">Aktifkan Crew</button>
@@ -349,20 +350,25 @@
     <section id="tab-rolechange" class="tab-panel">
       <div class="card">
         <div class="section-kicker">ROLE MANAGEMENT</div>
-        <h2>Pengajuan &amp; Approval Role</h2>
-        <p id="roleRequestIntro" class="master-note">Perubahan role akun hanya berlaku setelah disetujui GM.</p>
+        <h2>Pengajuan &amp; Approval Jabatan Crew</h2>
+        <p id="roleRequestIntro" class="master-note">Perubahan jabatan crew hanya berlaku setelah disetujui GM atau OM.</p>
       </div>
       <div id="roleRequestFormCard" class="card role-request-form-card">
-        <h3>Ajukan Perubahan Role</h3>
+        <h3>Ajukan Perubahan Jabatan</h3>
         <form id="roleRequestForm">
           <div class="master-fields">
-            <label class="full">Role yang Diajukan
+            <label class="full">Crew yang Diajukan
+              <select id="roleRequestCrew" required>
+                <option value="">Memuat daftar crew aktif...</option>
+              </select>
+            </label>
+            <label class="full">Jabatan / Status Tujuan
               <select id="roleRequestRole" required>
-                <option value="">Pilih role tujuan</option>
-                <option value="om">OM</option>
-                <option value="hr">HR</option>
+                <option value="">Pilih tujuan</option>
                 <option value="spv_area">SPV Area</option>
                 <option value="headbar">Headbar</option>
+                <option value="outlet_leader">Outlet-Leader</option>
+                <option value="full_time">Full-time</option>
               </select>
             </label>
             <label class="full">Alasan Pengajuan

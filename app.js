@@ -64,7 +64,7 @@ function applyRoleAccess(){
     btn.disabled=!allowed.includes(tab);
   });
   const roleTab=$('roleChangeTab');
-  if(roleTab) roleTab.textContent=currentRole==='GM'?'Approval Role':'Pengajuan Role';
+  if(roleTab) roleTab.textContent=canApproveRoleRequests()?'Pengajuan & Approval':'Pengajuan Jabatan';
   // Hide dashboard shortcut buttons to restricted modules for Headbar.
   const restrictedShortcuts=['goSopBtn'];
   restrictedShortcuts.forEach(id=>{const el=$(id);if(el)el.hidden=!canAccessTab('sop');});
@@ -2014,12 +2014,55 @@ function openCrewPerformance(name){
 // ================= END CREW PERFORMANCE =================
 
 function roleLabel(role){
-  const labels={gm:'GM',om:'OM',hr:'HR',spv_area:'SPV Area',headbar:'Headbar'};
+  const labels={gm:'GM',om:'OM',hr:'HR',spv_area:'SPV Area',headbar:'Headbar',outlet_leader:'Outlet Leader',full_time:'Full-time',fulltime:'Full-time'};
   const values=String(role || '').split(',').map(value=>value.trim()).filter(Boolean);
   return values.length ? values.map(value=>labels[norm(value)] || value).join(' / ') : '-';
 }
+function positionKey(value){return norm(value).replace(/[\s_-]+/g,'');}
+function currentCrewPosition(crew){
+  return crew?.assignment_position || crew?.master_position || crew?.position || 'Staff';
+}
 function canSubmitRoleRequest(){
   return ['OM','HR','SPV_AREA','HEADBAR','OM_HR_SPV'].includes(currentRole);
+}
+function canApproveRoleRequests(){
+  return ['GM','OM','OM_HR_SPV'].includes(currentRole);
+}
+function roleRequestCrewRows(){
+  return (state.crews || []).map(c=>({
+    crew_id:String(c.crew_id || ''),
+    name:c.name || c.crew_name || String(c.crew_id || ''),
+    outlet:c.outlet || '',
+    position:currentCrewPosition(c)
+  })).filter(c=>c.crew_id);
+}
+function renderRoleRequestFormOptions(){
+  const crewSelect=$('roleRequestCrew');
+  const roleSelect=$('roleRequestRole');
+  if(!crewSelect || !roleSelect) return;
+  const oldCrew=crewSelect.value;
+  let crews=roleRequestCrewRows();
+  if(currentRole==='HEADBAR'){
+    const permittedOutlets=new Set(Array.from(currentUserOutletNames).map(norm));
+    crews=crews.filter(c=>permittedOutlets.has(norm(c.outlet)) && positionKey(c.position)==='parttime');
+  }
+  crews.sort((a,b)=>`${a.outlet} ${a.name}`.localeCompare(`${b.outlet} ${b.name}`));
+  crewSelect.innerHTML='<option value="">Pilih crew</option>'+crews.map(c=>
+    `<option value="${esc(c.crew_id)}">${esc(c.name)} · ${esc(c.outlet||'Outlet tidak diketahui')} · ${esc(c.position)}</option>`
+  ).join('');
+  if(crews.some(c=>c.crew_id===oldCrew)) crewSelect.value=oldCrew;
+
+  const choices=currentRole==='HEADBAR'
+    ? [{value:'full_time',label:'Full-time (Part time → Full-time)'}]
+    : [
+        {value:'spv_area',label:'SPV Area'},
+        {value:'headbar',label:'Headbar'},
+        {value:'outlet_leader',label:'Outlet-Leader'},
+        {value:'full_time',label:'Full-time'}
+      ];
+  const oldRole=roleSelect.value;
+  roleSelect.innerHTML='<option value="">Pilih tujuan</option>'+choices.map(x=>`<option value="${x.value}">${x.label}</option>`).join('');
+  if(choices.some(x=>x.value===oldRole)) roleSelect.value=oldRole;
 }
 async function loadRoleChangeRequests(){
   if(!db || !onlineMode || !currentUserId) return;
@@ -2030,10 +2073,9 @@ async function loadRoleChangeRequests(){
     state.roleChangeError='';
     state.roleChangeRequests=data || [];
   }catch(err){
-    // Role request UI must not prevent the main app from completing login.
-    state.roleChangeError=err?.message || 'Gagal membaca permohonan role.';
+    state.roleChangeError=err?.message || 'Gagal membaca permohonan.';
     state.roleChangeRequests=[];
-    console.warn('Role change requests tidak dapat dimuat:',state.roleChangeError);
+    console.warn('Pengajuan jabatan tidak dapat dimuat:',state.roleChangeError);
   }
   renderRoleChangeRequests();
 }
@@ -2043,38 +2085,44 @@ function renderRoleChangeRequests(){
   const intro=$('roleRequestIntro');
   const refresh=$('refreshRoleRequestsBtn');
   if(!list) return;
-  const isGM=currentRole==='GM';
+  const isReviewer=canApproveRoleRequests();
   const eligible=canSubmitRoleRequest();
-  if(formCard) formCard.hidden=isGM || !eligible;
+  if(formCard) formCard.hidden=!eligible;
   if(intro){
-    intro.textContent=isGM
-      ? 'Tinjau seluruh permohonan perubahan role. Hanya GM yang dapat menyetujui atau menolak.'
-      : 'Ajukan perubahan role akun. Perubahan hanya berlaku setelah disetujui GM.';
+    intro.textContent=isReviewer
+      ? 'GM dan OM dapat menyetujui atau menolak. OM, HR, SPV Area, dan Headbar dapat mengajukan sesuai batas kewenangan.'
+      : currentRole==='HEADBAR'
+        ? 'Headbar hanya dapat mengajukan kenaikan crew Part time menjadi Full-time di outlet tanggung jawabnya.'
+        : 'Pilih crew dan jabatan tujuan. Pengajuan berlaku setelah disetujui GM atau OM.';
   }
   const listTitle=$('roleRequestListTitle');
   const listKicker=$('roleRequestListKicker');
-  if(listTitle) listTitle.textContent=isGM?'Antrean Approval GM':'Riwayat Pengajuan Saya';
-  if(listKicker) listKicker.textContent=isGM?'MENUNGGU KEPUTUSAN':'RIWAYAT PENGAJUAN';
+  if(listTitle) listTitle.textContent=isReviewer?'Antrean Persetujuan GM / OM':'Riwayat Pengajuan';
+  if(listKicker) listKicker.textContent=isReviewer?'MENUNGGU KEPUTUSAN':'RIWAYAT PENGAJUAN';
   if(refresh) refresh.textContent='Refresh';
+  renderRoleRequestFormOptions();
   if(state.roleChangeError){
-    list.innerHTML='<div class="empty">Data permohonan belum dapat dimuat: '+esc(state.roleChangeError)+'</div>';
+    list.innerHTML='<div class="empty">Data pengajuan belum dapat dimuat: '+esc(state.roleChangeError)+'</div>';
     return;
   }
   if(!state.roleChangeRequests.length){
-    list.innerHTML='<div class="empty">'+(isGM?'Belum ada permohonan perubahan role.':'Belum ada riwayat pengajuan role.')+'</div>';
+    list.innerHTML='<div class="empty">'+(isReviewer?'Belum ada pengajuan yang perlu ditinjau.':'Belum ada riwayat pengajuan.')+'</div>';
     return;
   }
   list.innerHTML=state.roleChangeRequests.map(req=>{
     const pending=norm(req.status)==='pending';
     const who=esc(req.requester_email || req.user_id || 'Akun tidak diketahui');
-    const from=roleLabel(req.requester_current_role || '-');
+    const requesterRole=roleLabel(req.requester_current_role || '-');
+    const subject=esc(req.subject_crew_name || req.subject_crew_id || 'Crew tidak diketahui');
+    const from=roleLabel(req.current_position || '-');
     const to=roleLabel(req.requested_role);
     const created=req.created_at ? new Date(req.created_at).toLocaleString('id-ID') : '-';
-    const status=String(req.status || 'pending').toUpperCase();
-    const reviewActions=isGM && pending
+    const outlet=req.subject_outlet ? ' · '+esc(req.subject_outlet) : '';
+    const reviewActions=isReviewer && pending && req.subject_crew_id && req.user_id!==currentUserId
       ? '<div class="role-request-actions"><button class="primary-btn small-btn" type="button" data-role-review="approve" data-request-id="'+esc(req.id)+'">Setujui</button><button class="ghost-btn small-btn" type="button" data-role-review="reject" data-request-id="'+esc(req.id)+'">Tolak</button></div>'
       : '';
-    return '<article class="role-request-card"><div class="role-request-head"><div><strong>'+who+'</strong><div class="role-request-meta">Role saat ini: '+esc(from)+' · Diajukan: '+esc(created)+'</div></div>'+statusBadge(status)+'</div><div class="role-request-change"><span>Permintaan role</span><strong>'+esc(to)+'</strong></div>'+(req.notes?'<p class="role-request-note">'+esc(req.notes)+'</p>':'')+reviewActions+'</article>';
+    const legacyNotice=pending && !req.subject_crew_id ? '<p class="role-request-note">Pengajuan format lama tidak dapat diproses di alur jabatan crew. Buat pengajuan baru dengan memilih crew.</p>' : '';
+    return '<article class="role-request-card"><div class="role-request-head"><div><strong>'+who+'</strong><div class="role-request-meta">Pemohon: '+esc(requesterRole)+' · Diajukan: '+esc(created)+'</div></div>'+statusBadge(String(req.status || 'pending').toUpperCase())+'</div><div class="role-request-change"><span>Crew: '+subject+outlet+'</span><strong>'+esc(from)+' → '+esc(to)+'</strong></div>'+(req.notes?'<p class="role-request-note">'+esc(req.notes)+'</p>':'')+legacyNotice+reviewActions+'</article>';
   }).join('');
 }
 
@@ -2128,7 +2176,7 @@ function switchTab(tab){
   if(!canAccessTab(tab)){ showToast('Akses fitur ini dibatasi untuk role Anda.'); switchTab('dashboard'); return; }
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));
   document.querySelectorAll('.tab-panel').forEach(x=>x.classList.toggle('active',x.id==='tab-'+tab));
-  const titles={audit:['Audit Lapangan','Input cepat, dependent dropdown, dan auto-diagnosis.'],dashboard:['Dashboard','Operational control center untuk outlet, SOP, risk, dan coaching.'],sop:['SOP Control','Pantau kesiapan 32 SOP dan buka detail indikator.'],coaching:['Coaching','Kelola action, PIC, due date, dan SLA follow-up.'],performance:['Crew Performance','Analisis performa individu berdasarkan histori 32 SOP dan seluruh indikator.'],master:['Master Data','Kelola outlet, data crew, status, dan perpindahan penempatan.'],rolechange:[currentRole==='GM'?'Approval Role':'Pengajuan Role','Pengelolaan permohonan perubahan role akun dengan persetujuan GM.']};
+  const titles={audit:['Audit Lapangan','Input cepat, dependent dropdown, dan auto-diagnosis.'],dashboard:['Dashboard','Operational control center untuk outlet, SOP, risk, dan coaching.'],sop:['SOP Control','Pantau kesiapan 32 SOP dan buka detail indikator.'],coaching:['Coaching','Kelola action, PIC, due date, dan SLA follow-up.'],performance:['Crew Performance','Analisis performa individu berdasarkan histori 32 SOP dan seluruh indikator.'],master:['Master Data','Kelola outlet, data crew, status, dan perpindahan penempatan.'],rolechange:[canApproveRoleRequests()?'Pengajuan & Approval Jabatan':'Pengajuan Jabatan','Perubahan jabatan crew melalui persetujuan GM atau OM.']};
   $('pageTitle').textContent=titles[tab][0]; $('pageSubtitle').textContent=titles[tab][1];
   if(tab==='sop') renderSopControl();
   if(tab==='dashboard') renderDashboard();
@@ -2143,14 +2191,25 @@ document.querySelectorAll('.master-view-btn').forEach(b=>b.addEventListener('cli
 $('roleRequestForm')?.addEventListener('submit',async e=>{
   e.preventDefault();
   if(!db || !onlineMode || !currentUserId){showToast('Login dan koneksi Supabase diperlukan.');return;}
-  if(!canSubmitRoleRequest() || currentRole==='GM'){showToast('Role akun ini tidak dapat mengajukan permohonan.');return;}
+  if(!canSubmitRoleRequest() || currentRole==='GM'){showToast('Role akun ini tidak dapat mengajukan.');return;}
   const requestedRole=norm($('roleRequestRole')?.value);
-  const allowed=['om','hr','spv_area','headbar'];
+  const subjectCrewId=$('roleRequestCrew')?.value || '';
+  const subjectCrew=roleRequestCrewRows().find(c=>c.crew_id===subjectCrewId);
   const notes=$('roleRequestNotes')?.value.trim() || null;
-  if(!allowed.includes(requestedRole)){showToast('Pilih role tujuan yang valid.');return;}
-  if(requestedRole===norm(currentRole)){showToast('Role tujuan sama dengan role akun saat ini.');return;}
-  if(state.roleChangeRequests.some(r=>norm(r.status)==='pending' && r.user_id===currentUserId)){
-    showToast('Masih ada permohonan yang menunggu keputusan GM.');return;
+  const choices=currentRole==='HEADBAR'?['full_time']:['spv_area','headbar','outlet_leader','full_time'];
+  if(!choices.includes(requestedRole)){showToast('Pilih jabatan tujuan yang sesuai kewenangan.');return;}
+  if(!subjectCrew){showToast('Pilih crew yang akan diajukan.');return;}
+  if(currentRole==='HEADBAR'){
+    const permittedOutlets=new Set(Array.from(currentUserOutletNames).map(norm));
+    if(positionKey(subjectCrew.position)!=='parttime' || !permittedOutlets.has(norm(subjectCrew.outlet))){
+      showToast('Headbar hanya dapat mengajukan crew Part time di outlet tanggung jawabnya menjadi Full-time.');return;
+    }
+  }
+  if(positionKey(subjectCrew.position)===positionKey(requestedRole==='full_time'?'Fulltime':requestedRole==='spv_area'?'SPV Area':requestedRole==='outlet_leader'?'Outlet Leader':'Headbar')){
+    showToast('Jabatan crew sudah sesuai dengan tujuan pengajuan.');return;
+  }
+  if(state.roleChangeRequests.some(r=>norm(r.status)==='pending' && String(r.subject_crew_id)===subjectCrewId)){
+    showToast('Crew ini masih memiliki pengajuan yang menunggu keputusan.');return;
   }
   const btn=$('roleRequestSubmitBtn');
   if(btn){btn.disabled=true;btn.textContent='Mengirim...';}
@@ -2158,16 +2217,15 @@ $('roleRequestForm')?.addEventListener('submit',async e=>{
     const {error}=await db.from('role_change_requests').insert({
       user_id:currentUserId,
       requested_by:currentUserId,
+      subject_crew_id:subjectCrewId,
       requested_role:requestedRole,
       status:'pending',
-      notes,
-      requester_email:currentUserEmail || null,
-      requester_current_role:currentRole.toLowerCase()
+      notes
     });
     if(error) throw error;
     $('roleRequestForm').reset();
     await loadRoleChangeRequests();
-    showToast('Pengajuan role berhasil dikirim ke GM.');
+    showToast('Pengajuan jabatan berhasil dikirim ke GM dan OM.');
   }catch(err){
     showToast('Gagal mengirim pengajuan: '+(err?.message || 'error'));
   }finally{
@@ -2176,18 +2234,18 @@ $('roleRequestForm')?.addEventListener('submit',async e=>{
 });
 $('refreshRoleRequestsBtn')?.addEventListener('click',async()=>{
   await loadRoleChangeRequests();
-  showToast(state.roleChangeError?'Gagal memuat permohonan.':'Daftar permohonan diperbarui.');
+  showToast(state.roleChangeError?'Gagal memuat pengajuan.':'Daftar pengajuan diperbarui.');
 });
 $('roleRequestList')?.addEventListener('click',async e=>{
   const btn=e.target.closest('[data-role-review]');
   if(!btn) return;
-  if(currentRole!=='GM'){showToast('Hanya GM yang dapat memutuskan permohonan.');return;}
+  if(!canApproveRoleRequests()){showToast('Hanya GM dan OM yang dapat memutuskan pengajuan.');return;}
   if(!db || !onlineMode){showToast('Koneksi Supabase belum aktif.');return;}
   const requestId=btn.dataset.requestId;
   const approve=btn.dataset.roleReview==='approve';
   const decision=approve?'menyetujui':'menolak';
-  if(!confirm('Yakin '+decision+' permohonan perubahan role ini?')) return;
-  const note=prompt('Catatan GM (opsional):','') || null;
+  if(!confirm('Yakin '+decision+' perubahan jabatan crew ini?')) return;
+  const note=prompt('Catatan approver (opsional):','') || null;
   btn.disabled=true;
   try{
     const {data,error}=await db.rpc('decide_role_change_request',{
@@ -2196,11 +2254,19 @@ $('roleRequestList')?.addEventListener('click',async e=>{
       p_notes:note
     });
     if(error) throw error;
-    if(data && data.success===false) throw new Error(data.message || 'Permohonan tidak dapat diproses.');
+    if(data && data.success===false) throw new Error(data.message || 'Pengajuan tidak dapat diproses.');
+    if(approve){
+      const {data:crewRows,error:crewError}=await db.from('current_crew_assignments').select('*').order('crew_id');
+      if(crewError) console.warn('Persetujuan berhasil, tetapi daftar crew belum tersinkron:',crewError.message);
+      else state.crews=crewRows || [];
+      const {data:masterRows,error:masterError}=await db.from('crews').select('*').order('crew_id');
+      if(!masterError) state.crewMasters=masterRows || [];
+    }
     await loadRoleChangeRequests();
-    showToast(approve?'Permohonan disetujui. Role akun telah diperbarui.':'Permohonan ditolak.');
+    renderAll();
+    showToast(approve?'Pengajuan disetujui. Jabatan crew telah diperbarui.':'Pengajuan ditolak.');
   }catch(err){
-    showToast('Gagal memproses permohonan: '+(err?.message || 'error'));
+    showToast('Gagal memproses pengajuan: '+(err?.message || 'error'));
     await loadRoleChangeRequests();
   }
 });
