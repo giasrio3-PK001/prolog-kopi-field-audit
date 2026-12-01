@@ -27,7 +27,7 @@ from unique_crew_names u
 where a.crew_id is null
   and lower(trim(a.crew)) = u.normalized_name;
 
--- KPI view: aggregate only crew-linked audits within the last 90 days.
+-- KPI view: aggregate only crew-linked audits within the last 90 days. Require at least 5 audit rows.
 -- The result exposes coverage (audit count), and does not itself enact personnel decisions.
 create or replace view public.crew_kpi_90d as
 select
@@ -41,7 +41,7 @@ select
   min(a.audit_date) as first_audit_date_90d,
   max(a.audit_date) as last_audit_date_90d,
   case
-    when count(a.id) = 0 then 'INSUFFICIENT_DATA'
+    when count(a.id) < 5 then 'INSUFFICIENT_DATA'
     when avg(a.score) < 2.50 then 'REVIEW_DOWNWARD'
     when avg(a.score) > 3.70 then 'PROMOTION_CANDIDATE'
     else 'MONITOR'
