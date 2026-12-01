@@ -29,7 +29,7 @@ where a.crew_id is null
 
 -- KPI view: aggregate only crew-linked audits within the last 90 days. Require at least 5 audit rows.
 -- The result exposes coverage (audit count), and does not itself enact personnel decisions.
-create or replace view public.crew_kpi_90d as
+create or replace view public.crew_kpi_90d\nwith (security_invoker = true) as
 select
   c.id as crew_id,
   c.crew_id as crew_code,
@@ -54,7 +54,7 @@ left join public.audits a
 group by c.id, c.crew_id, c.name, c.outlet, c.position;
 
 -- Report unmatched/ambiguous legacy audit records for review.
-create or replace view public.audit_crew_link_review as
+create or replace view public.audit_crew_link_review\nwith (security_invoker = true) as
 select
   a.id as audit_id,
   a.audit_date,
