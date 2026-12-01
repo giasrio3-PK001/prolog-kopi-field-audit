@@ -10,21 +10,35 @@
 - Approval and personnel action remain manual and require authorized decision-makers.
 - SPV Area is not a crew target position.
 
+## Live schema confirmed
+- `crews.crew_id` is text and is the master crew primary key.
+- `crews.name` is text.
+- `crew_assignments.crew_id` references `crews.crew_id`.
+- `audits.crew` stores the crew name as text; current app development adds `audits.crew_id` (text) for identity linkage.
+- `current_crew_assignments` is a view based on active assignments.
+- There is no `crews.id` UUID or `crews.outlet` column in the confirmed schema.
+
 ## Data integrity
-- KPI uses stable crew UUID linkage (audits.crew_id), not display name.
-- Backfill only attaches records where the normalized crew name uniquely matches one master crew record.
-- Ambiguous and unmatched audit history remains unlinked for manual review.
+- KPI uses stable text `crew_id` linkage, not display name.
+- Legacy backfill only attaches records where normalized name uniquely matches exactly one master crew.
+- Ambiguous and unmatched audit history remains unlinked for review.
 - Do not link audit records based on outlet alone or fuzzy name matching without human review.
+- KPI uses one current active assignment for the displayed current outlet; historical audit outlet is retained on each audit row.
 
 ## Rollout order
-1. Run the read-only preflight SQL in Supabase and save the results.
-2. Confirm the actual live schema and RLS policies. This branch's baseline schema is not proof of the live database state.
-3. Review duplicate/unmatched crew names and plan manual resolution.
-4. Run the migration in Supabase only after the review.
-5. Verify the linked/unlinked audit counts and view access for GM, OM, HR, SPV Area and Headbar.
-6. Implement the tab and approval workflow in the application.
-7. Test with non-production accounts and representative data.
-8. Merge to main and deploy only after successful tests.
+1. Run the read-only crew mapping review SQL and review its results.
+2. Confirm the live schema and access policies (checks already completed for the main tables).
+3. Only then run the migration in Supabase manually.
+4. Verify linked/unlinked audit counts and view access for management and outlet-scoped users.
+5. Continue UI for KPI, review and promotion/downward request approvals.
+6. Test on a development/preview deployment with non-production accounts.
+7. Merge to main and deploy only after tests succeed.
 
 ## Access note
-The KPI and review views are security-invoker views. They depend on base-table RLS policies and explicit authenticated grants. Confirm the current live RLS policy behavior before applying. Do not grant anon access.
+The KPI and review views are security-invoker views. They depend on base-table RLS policies and explicit authenticated grants. Do not grant anon access.
+
+## Development status
+- App audit form now selects crew by `crew_id` and includes it on new audit records.
+- SQL migration was adapted to the confirmed schema.
+- Migration has not been executed in production Supabase.
+- App changes remain on development branch until validation.
