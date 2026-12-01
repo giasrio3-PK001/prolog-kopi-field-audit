@@ -57,8 +57,13 @@ select
     else 'MONITOR'
   end as recommendation
 from public.crews c
-left join public.crew_assignments ca
-  on ca.crew_id=c.crew_id and ca.status='ACTIVE' and ca.end_date is null
+left join lateral (
+  select ca.outlet
+  from public.crew_assignments ca
+  where ca.crew_id=c.crew_id and ca.status='ACTIVE' and ca.end_date is null
+  order by ca.start_date desc
+  limit 1
+) ca on true
 left join public.audits a
   on a.crew_id=c.crew_id
  and a.audit_date between current_date-interval '90 days' and current_date
