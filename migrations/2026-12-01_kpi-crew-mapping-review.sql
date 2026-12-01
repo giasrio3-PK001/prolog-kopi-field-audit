@@ -52,8 +52,7 @@ select a.id audit_id,a.audit_date,a.outlet,a.crew,
        c.crew_id proposed_crew_id,c.name master_name
 from public.audits a
 join public.crews c on lower(trim(c.name))=lower(trim(a.crew))
-where a.crew_id is null
-  and lower(trim(a.crew)) in (
+where lower(trim(a.crew)) in (
     select lower(trim(name)) from public.crews
     group by lower(trim(name)) having count(*)=1
   )
