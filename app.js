@@ -591,7 +591,7 @@ function updateCrewSelect(outlet){
   setSelectOptions(
     $('crew'),
     arr,
-    c => c.name,
+    c => c.crew_id,
     c => {
       const position =
         c.assignment_position ||
@@ -607,7 +607,7 @@ function updateCrewSelect(outlet){
   $('position').value = '';
   $('crew').onchange = () => {
   const selected = state.crews.find(
-    c => c.name === $('crew').value
+    c => c.crew_id === $('crew').value
   );
 
   $('position').value = selected
@@ -690,11 +690,13 @@ function currentRecurring(outlet,crew,sop){
   return state.audits.filter(a=>norm(a.outlet)===norm(outlet)&&norm(a.crew)===norm(crew)&&a.sop_code===sop&&Number(a.score)<=3).length>=1;
 }
 function recordsAuditFromForm(){
-  const outlet=$('outlet').value, crew=$('crew').value, sop=$('sop').value;
+  const outlet=$('outlet').value, crewId=$('crew').value, sop=$('sop').value;
+  const selectedCrew=state.crews.find(c=>String(c.crew_id)===String(crewId));
+  const crew=selectedCrew?.name || '';
   const cards=[...document.querySelectorAll('#indicatorAuditList .indicator-audit-card')];
   const indicators=state.indicators.filter(i=>i.sop_code===sop);
   const scores=cards.map(card=>Number(card.querySelector('.score-btn.active')?.dataset.score||0));
-  if(!outlet||!crew||!sop||!indicators.length||scores.some(s=>s!==0&&(s<1||s>5))||!scores.some(s=>s>=1&&s<=5))return [];
+  if(!outlet||!crewId||!crew||!sop||!indicators.length||scores.some(s=>s!==0&&(s<1||s>5))||!scores.some(s=>s>=1&&s<=5))return [];
   const sessionId=crypto.randomUUID();
   const recurring=currentRecurring(outlet,crew,sop);
   return indicators.map((item,idx)=>{
@@ -702,6 +704,7 @@ function recordsAuditFromForm(){
     if(score===0)return null;
     return {
       audit_group_id:sessionId,
+      crew_id:selectedCrew.crew_id,
       audit_date:$('auditDate').value,audit_time:$('auditTime').value,
       outlet,crew,position:$('position').value,shift:$('shift').value,sop_code:sop,indicator:item.indicator,score,
       status:statusFor(score),diagnosis:score>=4?'Standar terpenuhi':score===3?'Belum konsisten — perlu coaching':'Tidak memenuhi standar — perlu perbaikan segera',
