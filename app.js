@@ -2990,6 +2990,7 @@ $('crewReactivateForm').addEventListener('submit',async e=>{
 });
 $('crewPerformanceSearch')?.addEventListener('input',renderCrewPerformance);
 $('refreshCrewKpiBtn')?.addEventListener('click',loadCrewKpi);
+$('refreshEvaluationCases')?.addEventListener('click',async()=>{await loadCrewKpi();await loadCrewEvaluationCases();});
 $('crewKpiRecommendationFilter')?.addEventListener('change',renderCrewKpi);
 $('crewKpiSearch')?.addEventListener('input',renderCrewKpi);
 $('crewPerformancePeriod')?.addEventListener('change',renderCrewPerformance);
