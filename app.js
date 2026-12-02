@@ -1889,10 +1889,14 @@ function crewPerformanceData(name){
   const goodIndicators = ratedIndicators.filter(i=>i.average>=4);
   const coachingIndicators = ratedIndicators.filter(i=>i.average<=3);
   const monitorIndicators = ratedIndicators.filter(i=>i.average>3&&i.average<4);
+  // One grouped audit is one session. Legacy rows are grouped using the
+  // conservative key validated against production data: crew + date + outlet + auditor.
   const sessionsMap = new Map();
   audits.forEach(a=>{
-    const fallbackKey=[a.audit_date||'',a.audit_time||'',a.outlet||'',a.sop_code||''].join('|');
-    const key=a.audit_group_id || fallbackKey;
+    const groupId=String(a.audit_group_id||'').trim();
+    const key=groupId
+      ? ['GROUP',a.crew_id||norm(a.crew),groupId].join('|')
+      : ['LEGACY',a.crew_id||norm(a.crew),a.audit_date||'',norm(a.outlet),norm(a.auditor)].join('|');
     if(!sessionsMap.has(key))sessionsMap.set(key,[]);
     sessionsMap.get(key).push(a);
   });
