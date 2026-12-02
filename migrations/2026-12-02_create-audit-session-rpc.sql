@@ -26,6 +26,7 @@ declare
   v_inserted_count integer;
   v_existing_count integer;
   v_request_fingerprint text;
+  v_priority text;
   v_audits jsonb;
 begin
   if p_session is null or jsonb_typeof(p_session) <> 'object' then
@@ -43,6 +44,7 @@ begin
   if nullif(trim(p_session->>'audit_date'), '') is null
      or nullif(trim(p_session->>'outlet'), '') is null
      or nullif(trim(p_session->>'crew'), '') is null
+     or nullif(trim(p_session->>'crew_id'), '') is null
      or nullif(trim(p_session->>'sop_code'), '') is null then
     raise exception 'Session requires audit_date, outlet, crew and sop_code';
   end if;
@@ -222,6 +224,20 @@ commit;
     raise exception 'Indicator identity, score or evidence does not match the parent session';
   end if;
 
+  if coalesce(nullif(p_session->>'record_origin', ''), 'APP') <> 'APP' then
+    raise exception 'New audit sessions must use record_origin APP';
+  end if;
+
+  -- Derive priority from rated indicators on the server; unscored indicators
+  -- are omitted from p_indicators and cannot accidentally raise priority.
+  select case
+    when bool_or(x.score::numeric <= 2) then 'HIGH'
+    when bool_or(x.score::numeric = 3) then 'MEDIUM'
+    else 'LOW'
+  end
+  into v_priority
+  from jsonb_to_recordset(p_indicators) as x(score text);
+
   -- A session can contain each configured SOP indicator only once.
   if exists (
     select x.indicator
@@ -302,8 +318,8 @@ commit;
     nullif(p_session->>'main_pic', ''),
     nullif(p_session->>'main_due_date', '')::date,
     nullif(p_session->>'main_follow_up', ''),
-    nullif(p_session->>'priority', ''),
-    coalesce(nullif(p_session->>'record_origin', ''), 'APP'),
+    v_priority,
+    'APP',
     v_request_fingerprint
   )
   returning * into v_session;
