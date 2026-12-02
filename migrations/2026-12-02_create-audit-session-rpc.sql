@@ -3,8 +3,12 @@
 -- Apply only AFTER 2026-12-02_create-audit-sessions.sql.
 -- SECURITY INVOKER keeps the caller's table privileges and RLS policies active.
 -- Does not create coaching_actions.
+-- Stores a canonical request fingerprint so a reused UUID cannot silently accept different data.
 
 begin;
+
+alter table public.audit_sessions
+  add column if not exists request_fingerprint text;
 
 create or replace function public.create_audit_session_with_indicators(
   p_session jsonb,
@@ -21,6 +25,7 @@ declare
   v_indicator_count integer;
   v_inserted_count integer;
   v_existing_count integer;
+  v_request_fingerprint text;
   v_audits jsonb;
 begin
   if p_session is null or jsonb_typeof(p_session) <> 'object' then
@@ -47,6 +52,12 @@ begin
   -- Serialize retries using the same client-generated session UUID. This avoids
   -- concurrent duplicate-parent inserts when an offline retry races another request.
   perform pg_advisory_xact_lock(hashtextextended(v_session_id::text, 0));
+
+  -- jsonb canonicalizes object-key order; array order remains significant.
+  v_request_fingerprint := md5(jsonb_build_object(
+    'session', p_session || jsonb_build_object('id', v_session_id),
+    'indicators', p_indicators
+  )::text);
 
   -- Validate each child row against the parent identity before inserting anything.
   if exists (
@@ -80,6 +91,11 @@ begin
   where id = v_session_id;
 
   if found then
+    if v_session.request_fingerprint is null
+       or v_session.request_fingerprint <> v_request_fingerprint then
+      raise exception 'Session UUID already exists with a different or unverifiable payload';
+    end if;
+
     select count(*) into v_existing_count
     from public.audits
     where audit_group_id = v_session_id;
@@ -105,7 +121,7 @@ begin
     id, audit_date, audit_time, outlet, crew_id, crew, position, shift,
     sop_code, auditor, main_finding, main_root_cause, main_root_cause_detail,
     main_diagnosis_type, main_action, main_pic, main_due_date, main_follow_up,
-    priority, record_origin
+    priority, record_origin, request_fingerprint
   ) values (
     v_session_id,
     (p_session->>'audit_date')::date,
@@ -126,7 +142,8 @@ begin
     nullif(p_session->>'main_due_date', '')::date,
     nullif(p_session->>'main_follow_up', ''),
     nullif(p_session->>'priority', ''),
-    coalesce(nullif(p_session->>'record_origin', ''), 'APP')
+    coalesce(nullif(p_session->>'record_origin', ''), 'APP'),
+    v_request_fingerprint
   )
   returning * into v_session;
 
