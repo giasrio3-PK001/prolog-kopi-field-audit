@@ -562,9 +562,9 @@ async function syncPending(){
       }
       const {data,error}=await db.rpc('create_audit_session_with_indicators',{p_session:session,p_indicators:indicators});
       if(error)throw error;
+      sessionCommitted=true;
       const result=typeof data==='string'?JSON.parse(data):data;
       if(!result?.session?.id||!Array.isArray(result.indicators))throw new Error('Format hasil sinkronisasi sesi tidak valid.');
-      sessionCommitted=true;
       state.auditSessions=[result.session,...state.auditSessions.filter(x=>x.id!==result.session.id)];
       state.audits=result.indicators.concat(state.audits.filter(x=>x.audit_group_id!==result.session.id));
       state.pendingAuditSessions=state.pendingAuditSessions.filter(x=>x.session.id!==session.id);
@@ -818,9 +818,9 @@ $('auditForm').addEventListener('submit',async e=>{
         p_session:queueItem.session,p_indicators:queueItem.indicators
       });
       if(error)throw error;
+      sessionCommitted=true;
       const result=typeof data==='string'?JSON.parse(data):data;
       if(!result?.session?.id||!Array.isArray(result.indicators))throw new Error('RPC mengembalikan format data yang tidak dikenali.');
-      sessionCommitted=true;
       state.auditSessions.unshift(result.session);
       state.auditSessions=state.auditSessions.filter((x,i,a)=>a.findIndex(y=>y.id===x.id)===i);
       state.audits=result.indicators.concat(state.audits.filter(x=>x.audit_group_id!==result.session.id));
