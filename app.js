@@ -2218,8 +2218,27 @@ function renderCrewKpi(){
   host.innerHTML=rows.map(r=>{
     const score=r.avg_score_90d===null||r.avg_score_90d===undefined?'—':Number(r.avg_score_90d).toFixed(2);
     const sample=Number(r.audit_session_count_90d||0);
-    return '<article class="crew-performance-card"><div class="crew-performance-card-head"><div class="crew-performance-identity"><strong>'+esc(r.crew_name||'Nama tidak tersedia')+'</strong><span class="master-id">'+esc(r.crew_id||'')+'</span><div class="row-sub">'+esc(r.current_outlet||'Outlet tidak tercatat')+' · '+esc(r.master_position||'Jabatan tidak tercatat')+'</div></div><div class="crew-performance-score"><strong>'+score+'</strong><small>Rata-rata / 5</small></div></div><div class="crew-performance-metrics"><span class="mini">'+sample+'/5 sesi minimum</span><span class="mini">'+Number(r.total_indicator_ratings_90d||0)+' penilaian indikator</span><span class="mini">Audit terakhir: '+esc(r.last_audit_date_90d||'—')+'</span></div>'+crewKpiBadge(r.recommendation)+(sample<5?'<div class="performance-no-data">Belum memenuhi sampel minimum. Rekomendasi belum dapat ditetapkan.</div>':'')+'</article>';
+    const actionable=sample>=5 && ['OM','HR','SPV_AREA','OM_HR_SPV'].includes(currentRole) && ['PROMOTION_CANDIDATE','REVIEW_DOWNWARD'].includes(r.recommendation);
+    const actionLabel=r.recommendation==='PROMOTION_CANDIDATE'?'Buat pengajuan promosi':'Buat pengajuan demosi';
+    return '<article class="crew-performance-card"><div class="crew-performance-card-head"><div class="crew-performance-identity"><strong>'+esc(r.crew_name||'Nama tidak tersedia')+'</strong><span class="master-id">'+esc(r.crew_id||'')+'</span><div class="row-sub">'+esc(r.current_outlet||'Outlet tidak tercatat')+' · '+esc(r.master_position||'Jabatan tidak tercatat')+'</div></div><div class="crew-performance-score"><strong>'+score+'</strong><small>Rata-rata / 5</small></div></div><div class="crew-performance-metrics"><span class="mini">'+sample+'/5 sesi minimum</span><span class="mini">'+Number(r.total_indicator_ratings_90d||0)+' penilaian indikator</span><span class="mini">Audit terakhir: '+esc(r.last_audit_date_90d||'—')+'</span></div>'+crewKpiBadge(r.recommendation)+(sample<5?'<div class="performance-no-data">Belum memenuhi sampel minimum. Rekomendasi belum dapat ditetapkan.</div>':'')+(actionable?'<div style="margin-top:12px"><button type="button" class="primary-btn small-btn" data-kpi-request="'+esc(r.crew_id)+'" data-kpi-request-type="'+(r.recommendation==='PROMOTION_CANDIDATE'?'promotion':'demotion')+'">'+actionLabel+'</button></div>':'')+'</article>';
   }).join('')||'<div class="empty">Tidak ada crew sesuai filter.</div>';
+  host.querySelectorAll('[data-kpi-request]').forEach(button=>button.addEventListener('click',()=>{
+    const crewId=button.dataset.kpiRequest;
+    const type=button.dataset.kpiRequestType;
+    const row=crewKpiRows.find(item=>String(item.crew_id)===String(crewId));
+    if(!row || !['promotion','demotion'].includes(type))return;
+    if(!canSubmitRoleRequest()){showToast('Role akun ini tidak dapat mengajukan perubahan jabatan.');return;}
+    $('roleRequestType').value=type;
+    updateRoleRequestTypeFields();
+    const crewSelect=$('roleRequestCrew');
+    if(crewSelect && [...crewSelect.options].some(option=>option.value===crewId))crewSelect.value=crewId;
+    updateRoleRequestTypeFields();
+    $('roleRequestRole').value='';
+    $('roleRequestNotes').value='Rekomendasi KPI 90 hari: '+crewKpiLabel(row.recommendation)+'. Rata-rata '+Number(row.avg_score_90d).toFixed(2)+'/5 dari '+Number(row.audit_session_count_90d)+' sesi audit. Target jabatan ditentukan melalui review manajemen.';
+    switchTab('rolechange');
+    $('roleRequestFormCard')?.scrollIntoView({behavior:'smooth',block:'start'});
+    showToast('Crew dan jenis pengajuan diisi dari rekomendasi KPI. Pilih jabatan tujuan sebelum mengirim.');
+  }));
 }
 // ================= END 90-DAY CREW POSITION EVALUATION =================
 
