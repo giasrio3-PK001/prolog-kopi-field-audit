@@ -2415,6 +2415,13 @@ function renderRoleRequestFormOptions(){
   const crewSelect=$('roleRequestCrew');
   const roleSelect=$('roleRequestRole');
   if(!crewSelect || !roleSelect) return;
+  const destinationSelect=$('roleRequestDestination');
+  if(destinationSelect){
+    const oldDestination=destinationSelect.value;
+    const activeOutlets=(state.outlets||[]).filter(o=>['active','aktif'].includes(norm(o.status)));
+    destinationSelect.innerHTML='<option value="">Pilih outlet tujuan</option>'+activeOutlets.map(o=>'<option value="'+esc(o.name)+'">'+esc(o.name)+'</option>').join('');
+    if(activeOutlets.some(o=>o.name===oldDestination)) destinationSelect.value=oldDestination;
+  }
   const oldCrew=crewSelect.value;
   let crews=roleRequestCrewRows();
   if(currentRole==='HEADBAR'){
