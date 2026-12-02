@@ -115,7 +115,7 @@ returns trigger
 language plpgsql
 security invoker
 set search_path = ''
-as $
+as $$
 declare
   v_indicator_count integer;
 begin
@@ -130,7 +130,7 @@ begin
 
   return null;
 end;
-$;
+$$;
 
 revoke all on function public.enforce_audit_session_has_indicators() from public;
 grant execute on function public.enforce_audit_session_has_indicators() to authenticated;
@@ -192,7 +192,7 @@ grant select, insert on table public.audit_sessions to authenticated;
 
 -- audits is already in supabase_realtime. Add the new parent table only after
 -- it exists; keep the publication's existing event configuration unchanged.
-do $
+do $$
 begin
   if not exists (
     select 1
@@ -204,7 +204,7 @@ begin
     alter publication supabase_realtime add table public.audit_sessions;
   end if;
 end;
-$;
+$$;
 
 -- No UPDATE or DELETE policy/privilege is added. Existing audits policies are untouched.
 -- App integration must insert audit_sessions first, then child audits using
