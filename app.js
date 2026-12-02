@@ -2086,7 +2086,7 @@ function canSubmitRoleRequest(){
   return ['OM','HR','SPV_AREA','HEADBAR','OM_HR_SPV'].includes(currentRole);
 }
 function canApproveRoleRequests(){
-  return ['GM','OM','OM_HR_SPV'].includes(currentRole);
+  return ['GM','OM','HR','OM_HR_SPV'].includes(currentRole);
 }
 function roleRequestCrewRows(){
   return (state.roleRequestCrews || []).map(c=>({
@@ -2214,14 +2214,14 @@ function renderRoleChangeRequests(){
   if(formCard) formCard.hidden=!eligible;
   if(intro){
     intro.textContent=isReviewer
-      ? 'GM dan OM dapat menyetujui atau menolak. OM, HR, SPV Area, dan Headbar dapat mengajukan sesuai batas kewenangan.'
+      ? 'HR, OM, dan GM dapat menyetujui atau menolak. OM, HR, SPV Area, dan Headbar dapat mengajukan sesuai batas kewenangan.'
       : currentRole==='HEADBAR'
         ? 'Headbar hanya dapat mengajukan kenaikan crew Part time menjadi Full-time di outlet tanggung jawabnya.'
         : 'Pilih crew dan jabatan tujuan. Pengajuan berlaku setelah disetujui GM atau OM.';
   }
   const listTitle=$('roleRequestListTitle');
   const listKicker=$('roleRequestListKicker');
-  if(listTitle) listTitle.textContent=isReviewer?'Antrean Persetujuan GM / OM':'Riwayat Pengajuan';
+  if(listTitle) listTitle.textContent=isReviewer?'Antrean Persetujuan HR / OM / GM':'Riwayat Pengajuan';
   if(listKicker) listKicker.textContent=isReviewer?'MENUNGGU KEPUTUSAN':'RIWAYAT PENGAJUAN';
   if(refresh) refresh.textContent='Refresh';
   renderRoleRequestFormOptions();
