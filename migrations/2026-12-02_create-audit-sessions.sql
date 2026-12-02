@@ -107,6 +107,40 @@ create index idx_audit_sessions_outlet_date
 create index idx_audit_sessions_crew_id_date
   on public.audit_sessions(crew_id, audit_date desc);
 
+-- Prevent direct table inserts from committing an orphan parent session.
+-- The RPC inserts the parent and child indicators in one transaction; this
+-- deferred constraint is checked only at transaction commit.
+create or replace function public.enforce_audit_session_has_indicators()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $
+declare
+  v_indicator_count integer;
+begin
+  select count(*)
+    into v_indicator_count
+  from public.audits a
+  where a.audit_group_id = new.id;
+
+  if v_indicator_count < 1 then
+    raise exception 'An audit session must contain at least one indicator row';
+  end if;
+
+  return null;
+end;
+$;
+
+revoke all on function public.enforce_audit_session_has_indicators() from public;
+grant execute on function public.enforce_audit_session_has_indicators() to authenticated;
+
+create constraint trigger audit_sessions_require_indicators
+after insert on public.audit_sessions
+deferrable initially deferred
+for each row
+execute function public.enforce_audit_session_has_indicators();
+
 -- New table access mirrors the current audits SELECT/INSERT access model.
 -- Management roles: GM, OM, HR, SPV Area.
 -- Outlet-scoped users: only their active assigned outlets.
