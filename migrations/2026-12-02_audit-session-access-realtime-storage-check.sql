@@ -140,4 +140,32 @@ order by t.signature;
 --   authenticated_can_execute=true, anon_can_execute=false.
 -- audit_evidence_object_is_unlinked: function_exists=true, security_definer=true,
 --   authenticated_can_execute=true, anon_can_execute=false.
+-- 7) Verify the deferred trigger that prevents an audit_sessions parent
+-- row from committing without at least one child audits indicator row.
+select
+  (to_regclass('public.audit_sessions') is not null) as table_exists,
+  exists (
+    select 1
+    from pg_trigger t
+    where t.tgrelid = to_regclass('public.audit_sessions')
+      and t.tgname = 'audit_sessions_require_indicators'
+      and not t.tgisinternal
+  ) as trigger_exists,
+  (
+    select t.tgdeferrable
+    from pg_trigger t
+    where t.tgrelid = to_regclass('public.audit_sessions')
+      and t.tgname = 'audit_sessions_require_indicators'
+      and not t.tgisinternal
+    limit 1
+  ) as trigger_is_deferrable,
+  (
+    select t.tginitdeferred
+    from pg_trigger t
+    where t.tgrelid = to_regclass('public.audit_sessions')
+      and t.tgname = 'audit_sessions_require_indicators'
+      and not t.tgisinternal
+    limit 1
+  ) as trigger_is_initially_deferred;
+
 -- END: no database changes have been made.
