@@ -371,6 +371,11 @@
         <h2 id="roleRequestPageTitle">Pengajuan &amp; Approval Jabatan Crew</h2>
         <p id="roleRequestIntro" class="master-note">Perubahan jabatan crew hanya berlaku setelah disetujui HR, OM, atau GM.</p>
       </div>
+      <section class="card section-gap" id="crewEvaluationWorkflow">
+        <div class="card-head"><div><div class="section-kicker">AUTOMATED KPI CASES</div><h2>Kasus Evaluasi KPI 90 Hari</h2></div><button class="ghost-btn" id="refreshEvaluationCases" type="button">Refresh Kasus</button></div>
+        <p class="master-note">Kasus dibuat otomatis dari KPI yang melewati ambang batas dan minimal 5 sesi audit. SPV Area mengisi investigasi lapangan. HR, OM, atau GM melakukan review dan keputusan.</p>
+        <div id="crewEvaluationCaseList" class="role-request-list data-table"><div class="empty">Memuat kasus evaluasi...</div></div>
+      </section>
       <div id="roleRequestFormCard" class="card role-request-form-card">
         <h3 id="roleRequestFormTitle">Ajukan Perubahan Jabatan</h3>
         <form id="roleRequestForm">
