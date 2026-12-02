@@ -1,4 +1,4 @@
-const CACHE = 'prolog-field-audit-v6-audit-sessions';
+const CACHE = 'prolog-field-audit-v7-session-retry-safe';
 
 const ASSETS = [
   './',
