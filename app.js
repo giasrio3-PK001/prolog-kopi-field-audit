@@ -2329,7 +2329,7 @@ function currentCrewPosition(crew){
 }
 function canSubmitRoleRequest(){
   // SPV Area is management and does not submit individual crew-position requests.
-  return ['OM','HR','HEADBAR','OM_HR_SPV'].includes(currentRole);
+  return ['OM','HR','SPV_AREA','HEADBAR','OM_HR_SPV'].includes(currentRole);
 }
 function canApproveRoleRequests(){
   // Final governance rule: only GM may approve or reject role changes.
@@ -2462,10 +2462,10 @@ function renderRoleChangeRequests(){
   if(formCard) formCard.hidden=!eligible;
   if(intro){
     intro.textContent=isReviewer
-      ? 'Hanya GM yang dapat menyetujui atau menolak. OM, HR, dan Headbar dapat mengajukan sesuai batas kewenangan.'
+      ? 'Hanya GM yang dapat menyetujui atau menolak. OM, HR, SPV Area, dan Headbar dapat mengajukan sesuai batas kewenangan.'
       : currentRole==='HEADBAR'
         ? 'Headbar hanya dapat mengajukan kenaikan crew Part time menjadi Full-time di outlet tanggung jawabnya.'
-        : 'Pilih crew dan jabatan tujuan. Pengajuan berlaku setelah disetujui GM.';
+        : 'Pilih crew dan jabatan tujuan. SPV Area, OM, dan HR dapat mengajukan perubahan jabatan crew. Pengajuan berlaku setelah disetujui GM.';
   }
   const listTitle=$('roleRequestListTitle');
   const listKicker=$('roleRequestListKicker');
