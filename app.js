@@ -307,6 +307,7 @@ if(actions.error) throw new Error('COACHING_ACTIONS: ' + actions.error.message);
     onlineMode = true;
     await loadRoleRequestCrews();
     await loadRoleChangeRequests();
+    await loadCrewKpi();
 
     hideLoginScreen();
     subscribeRealtime();
@@ -552,6 +553,7 @@ function handleLive(type,payload){
   state.lastSync = new Date();
   persistLocal();
   renderAll();
+  if(type==='audit') loadCrewKpi();
 }
 
 function setConnection(text, cls='connection'){
