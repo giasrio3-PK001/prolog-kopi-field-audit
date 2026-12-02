@@ -2516,11 +2516,16 @@ function renderRoleChangeRequests(){
     const movementLine=movement?' · '+esc(req.origin_outlet||req.subject_outlet||'-')+' → '+esc(req.destination_outlet||'-')+(req.effective_start_date?' · Mulai '+esc(req.effective_start_date):'')+(req.effective_end_date?' · Selesai '+esc(req.effective_end_date):''):'';
     const created=req.created_at ? new Date(req.created_at).toLocaleString('id-ID') : '-';
     const outlet=req.subject_outlet ? ' · '+esc(req.subject_outlet) : '';
+    const reviewerEmail=String(req.reviewed_by_email||'').trim();
+    const reviewerRole=String(req.reviewed_by_role||'').trim();
+    const reviewerDetails=!pending && (reviewerEmail||reviewerRole)
+      ? '<p class="role-request-note">Diputuskan oleh: <strong>'+esc(reviewerEmail||'Akun tidak diketahui')+'</strong>'+(reviewerRole?' · '+esc(roleLabel(reviewerRole)):'')+(req.reviewed_at?' · '+esc(new Date(req.reviewed_at).toLocaleString('id-ID')):'')+'</p>'
+      : (!pending && req.reviewed_by ? '<p class="role-request-note">Diputuskan oleh: Akun '+esc(req.reviewed_by)+'</p>' : '');
     const reviewActions=isReviewer && pending && req.subject_crew_id && req.user_id!==currentUserId
       ? '<div class="role-request-actions"><button class="primary-btn small-btn" type="button" data-role-review="approve" data-request-id="'+esc(req.id)+'">Setujui</button><button class="ghost-btn small-btn" type="button" data-role-review="reject" data-request-id="'+esc(req.id)+'">Tolak</button></div>'
       : '';
     const legacyNotice=pending && !req.subject_crew_id ? '<p class="role-request-note">Pengajuan format lama tidak dapat diproses di alur jabatan crew. Buat pengajuan baru dengan memilih crew.</p>' : '';
-    return '<article class="role-request-card"><div class="role-request-head"><div><strong>'+who+'</strong><div class="role-request-meta">'+typeLabel+' · Pemohon: '+esc(requesterRole)+' · Diajukan: '+esc(created)+'</div></div>'+statusBadge(String(req.status || 'pending').toUpperCase())+'</div><div class="role-request-change"><span>Crew: '+subject+outlet+movementLine+'</span><strong>'+esc(from)+' → '+esc(to)+'</strong></div>'+(req.notes?'<p class="role-request-note">'+esc(req.notes)+'</p>':'')+legacyNotice+reviewActions+'</article>';
+    return '<article class="role-request-card"><div class="role-request-head"><div><strong>'+who+'</strong><div class="role-request-meta">'+typeLabel+' · Pemohon: '+esc(requesterRole)+' · Diajukan: '+esc(created)+'</div></div>'+statusBadge(String(req.status || 'pending').toUpperCase())+'</div><div class="role-request-change"><span>Crew: '+subject+outlet+movementLine+'</span><strong>'+esc(from)+' → '+esc(to)+'</strong></div>'+reviewerDetails+(req.notes?'<p class="role-request-note">'+esc(req.notes)+'</p>':'')+legacyNotice+reviewActions+'</article>';
   }).join('');
 }
 
