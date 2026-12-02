@@ -2217,7 +2217,7 @@ function renderRoleChangeRequests(){
       ? 'HR, OM, dan GM dapat menyetujui atau menolak. OM, HR, SPV Area, dan Headbar dapat mengajukan sesuai batas kewenangan.'
       : currentRole==='HEADBAR'
         ? 'Headbar hanya dapat mengajukan kenaikan crew Part time menjadi Full-time di outlet tanggung jawabnya.'
-        : 'Pilih crew dan jabatan tujuan. Pengajuan berlaku setelah disetujui GM atau OM.';
+        : 'Pilih crew dan jabatan tujuan. Pengajuan berlaku setelah disetujui HR, OM, atau GM.';
   }
   const listTitle=$('roleRequestListTitle');
   const listKicker=$('roleRequestListKicker');
@@ -2300,7 +2300,7 @@ function switchTab(tab){
   if(!canAccessTab(tab)){ showToast('Akses fitur ini dibatasi untuk role Anda.'); switchTab('dashboard'); return; }
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));
   document.querySelectorAll('.tab-panel').forEach(x=>x.classList.toggle('active',x.id==='tab-'+tab));
-  const titles={audit:['Audit Lapangan','Input cepat, dependent dropdown, dan auto-diagnosis.'],dashboard:['Dashboard','Operational control center untuk outlet, SOP, risk, dan coaching.'],sop:['SOP Control','Pantau kesiapan 32 SOP dan buka detail indikator.'],coaching:['Coaching','Kelola action, PIC, due date, dan SLA follow-up.'],performance:['Crew Performance','Analisis performa individu berdasarkan histori 32 SOP dan seluruh indikator.'],master:['Master Data','Kelola outlet, data crew, status, dan perpindahan penempatan.'],rolechange:[canApproveRoleRequests()?'Pengajuan & Approval Jabatan':'Pengajuan Jabatan','Perubahan jabatan crew melalui persetujuan GM atau OM.']};
+  const titles={audit:['Audit Lapangan','Input cepat, dependent dropdown, dan auto-diagnosis.'],dashboard:['Dashboard','Operational control center untuk outlet, SOP, risk, dan coaching.'],sop:['SOP Control','Pantau kesiapan 32 SOP dan buka detail indikator.'],coaching:['Coaching','Kelola action, PIC, due date, dan SLA follow-up.'],performance:['Crew Performance','Analisis performa individu berdasarkan histori 32 SOP dan seluruh indikator.'],master:['Master Data','Kelola outlet, data crew, status, dan perpindahan penempatan.'],rolechange:[canApproveRoleRequests()?'Pengajuan & Approval Jabatan':'Pengajuan Jabatan','Perubahan jabatan crew melalui persetujuan HR, OM, atau GM.']};
   $('pageTitle').textContent=titles[tab][0]; $('pageSubtitle').textContent=titles[tab][1];
   if(tab==='sop') renderSopControl();
   if(tab==='dashboard') renderDashboard();
@@ -2353,7 +2353,7 @@ $('roleRequestForm')?.addEventListener('submit',async e=>{
     if(error) throw error;
     $('roleRequestForm').reset();
     await loadRoleChangeRequests();
-    showToast('Pengajuan jabatan berhasil dikirim ke GM dan OM.');
+    showToast('Pengajuan jabatan berhasil dikirim untuk ditinjau HR, OM, atau GM.');
   }catch(err){
     showToast('Gagal mengirim pengajuan: '+(err?.message || 'error'));
   }finally{
@@ -2368,7 +2368,7 @@ $('refreshRoleRequestsBtn')?.addEventListener('click',async()=>{
 $('roleRequestList')?.addEventListener('click',async e=>{
   const btn=e.target.closest('[data-role-review]');
   if(!btn) return;
-  if(!canApproveRoleRequests()){showToast('Hanya GM dan OM yang dapat memutuskan pengajuan.');return;}
+  if(!canApproveRoleRequests()){showToast('Hanya HR, OM, dan GM yang dapat memutuskan pengajuan.');return;}
   if(!db || !onlineMode){showToast('Koneksi Supabase belum aktif.');return;}
   const requestId=btn.dataset.requestId;
   const approve=btn.dataset.roleReview==='approve';
