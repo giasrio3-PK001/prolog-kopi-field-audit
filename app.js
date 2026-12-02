@@ -56,7 +56,9 @@ function scopeOutletsForCurrentUser(outlets=[]){
   return outlets.filter(outlet => allowedNames.has(norm(outlet.name)));
 }
 function allowedTabsForRole(role){
-  if(role==='HEADBAR') return ['dashboard','audit'];
+  // Headbar dapat mengakses Dashboard, Audit Lapangan, dan form pengajuan sendiri.
+  // Hak approval tetap dibatasi oleh canApproveRoleRequests() untuk GM, OM, dan HR.
+  if(role==='HEADBAR') return ['dashboard','audit','rolechange'];
   if(role==='UNKNOWN') return ['dashboard','audit'];
   // Crew Performance sudah tersedia di aplikasi dan termasuk akses management.
   return ['dashboard','audit','sop','coaching','performance','master','rolechange'];
