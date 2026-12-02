@@ -2584,6 +2584,11 @@ document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>swit
 document.querySelectorAll('.master-view-btn').forEach(b=>b.addEventListener('click',()=>setMasterView(b.dataset.masterView)));
 
 function updateRoleRequestTypeFields(){
+  const typeSelect=$('roleRequestType');
+  if(currentRole==='HEADBAR' && typeSelect){
+    typeSelect.value='promotion';
+    typeSelect.disabled=true;
+  }else if(typeSelect){typeSelect.disabled=false;}
   const type=$('roleRequestType')?.value || 'promotion';
   const movement=['rolling','mutation'].includes(type);
   const destinationWrap=$('roleRequestDestinationWrap');
