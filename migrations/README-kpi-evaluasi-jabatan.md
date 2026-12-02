@@ -63,6 +63,7 @@ It must be validated in the Development Supabase project before any production r
    - Leaves the 65 legacy rows with NULL group IDs untouched.
    - Adds authenticated SELECT/INSERT grants, outlet-scoped RLS policies, and
      `audit_sessions` membership in `supabase_realtime`.
+   - Adds a deferred integrity trigger that rejects a parent session with no indicator rows.
 2. `2026-12-02_create-audit-session-rpc.sql`
    - Adds the atomic parent-plus-indicator RPC.
    - Uses SECURITY INVOKER and an idempotency fingerprint.
