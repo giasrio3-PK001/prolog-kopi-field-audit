@@ -124,6 +124,21 @@
     .evidence-remove{position:absolute;top:8px;right:8px;width:25px;height:25px;border:0;border-radius:50%;background:#b42318;color:#fff;font-size:18px;line-height:1;cursor:pointer}
     @media(max-width:600px){.indicator-evidence-actions .ghost-btn{flex:1 1 130px}}
   </style>
+  <style>
+    .account-role-account-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .account-role-card,.account-role-request-card{min-width:0;padding:13px;border:1px solid #eaecf0;border-radius:12px;background:#fff}
+    .account-role-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+    .account-role-card-head strong{min-width:0;overflow-wrap:anywhere;font-size:13px;color:#1d2939}
+    .account-role-current{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid #eaecf0}
+    .account-role-current span,.account-role-meta{font-size:11px;color:#667085}
+    .account-role-current strong{font-size:12px;color:#344054;text-align:right}
+    .account-role-meta{margin-top:7px}
+    .account-role-request-card{margin-bottom:10px}
+    .account-role-transition{display:flex;align-items:center;gap:12px;margin:12px 0;padding:10px 12px;border-radius:9px;background:#f9fafb;color:#344054;font-size:12px;font-weight:750}
+    .account-role-transition strong{color:#98a2b3}
+    .account-role-note{margin:8px 0 0;color:#667085;font-size:11px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+    @media(max-width:650px){.account-role-account-list{grid-template-columns:1fr}}
+  </style>
 </head>
 <body>
   <header class="topbar">
@@ -152,6 +167,7 @@
       <button class="tab" data-tab="performance">Crew Performance</button>
       <button class="tab" data-tab="master">Master Data</button>
       <button class="tab" data-tab="rolechange" id="roleChangeTab">Pengajuan Role</button>
+      <button class="tab" data-tab="accountmanagement" id="accountManagementTab">Role Management</button>
     </nav>
 
     <section id="tab-dashboard" class="tab-panel active">
@@ -400,6 +416,63 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <section id="tab-accountmanagement" class="tab-panel">
+      <div class="card">
+        <div class="section-kicker">ACCOUNT &amp; ROLE CONTROL</div>
+        <h2>Management Akun &amp; Role</h2>
+        <p class="master-note">GM, OM, dan HR dapat mengajukan pemberian atau perubahan role. Setiap perubahan baru aktif setelah disetujui GM. Satu akun hanya boleh memiliki satu role.</p>
+      </div>
+
+      <section class="card section-gap">
+        <div class="card-head">
+          <div><div class="section-kicker">REGISTERED ACCOUNTS</div><h2>Daftar Akun</h2></div>
+          <button class="ghost-btn" id="refreshAccountRoleManagement" type="button">Refresh Akun</button>
+        </div>
+        <div id="accountRoleAccountList" class="account-role-account-list data-table">
+          <div class="empty">Memuat daftar akun...</div>
+        </div>
+      </section>
+
+      <section class="card section-gap">
+        <div class="section-kicker">ROLE REQUEST</div>
+        <h2>Ajukan Pemberian / Perubahan Role</h2>
+        <p class="master-note">Pengajuan oleh GM, OM, atau HR. Role baru tidak langsung aktif dan wajib menunggu persetujuan GM.</p>
+        <form id="accountRoleRequestForm">
+          <div class="master-fields">
+            <label class="full">Akun yang akan diberi role
+              <select id="accountRoleTarget" required>
+                <option value="">Memuat akun...</option>
+              </select>
+            </label>
+            <label class="full">Role tujuan
+              <select id="accountRoleRequested" required>
+                <option value="">Pilih role tujuan</option>
+                <option value="gm">GM</option>
+                <option value="om">OM</option>
+                <option value="spv_area">SPV Area</option>
+                <option value="hr">HR</option>
+                <option value="headbar">Headbar / Outlet Leader</option>
+              </select>
+            </label>
+            <label class="full">Alasan pemberian / perubahan role
+              <textarea id="accountRoleReason" rows="3" maxlength="1000" required placeholder="Jelaskan kebutuhan organisasi dan alasan penetapan role"></textarea>
+            </label>
+          </div>
+          <button class="primary-btn" id="accountRoleSubmitBtn" type="submit">Kirim Pengajuan Role</button>
+        </form>
+      </section>
+
+      <section class="card section-gap">
+        <div class="card-head">
+          <div><div class="section-kicker">ROLE REQUEST HISTORY</div><h2>Riwayat &amp; Persetujuan Role</h2></div>
+        </div>
+        <p class="master-note">OM dan HR dapat memantau pengajuan. Hanya GM yang memperoleh tombol Setujui &amp; Terapkan atau Tolak.</p>
+        <div id="accountRoleRequestList" class="role-request-list data-table">
+          <div class="empty">Memuat riwayat perubahan role...</div>
+        </div>
+      </section>
     </section>
 
     <section id="tab-rolechange" class="tab-panel">
