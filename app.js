@@ -137,6 +137,9 @@ function mergePendingAuditSessionsIntoHistory(){
   for(const queued of state.pendingAuditSessions || []){
     const session=queued?.session;
     const id=String(session?.id||'');
+    // LocalStorage is shared by accounts on the same device. Never expose one
+    // user's pending audit in another authenticated user's history.
+    if(!queued?.owner_user_id || String(queued.owner_user_id)!==String(currentUserId)) continue;
     if(!id || !Array.isArray(queued.indicators)) continue;
     if(!state.auditSessions.some(row=>String(row.id)===id)){
       state.auditSessions.unshift({...session,_pending:true});
@@ -585,6 +588,10 @@ async function syncPending(){
   let syncedSessions=0;
   for(const queued of [...(state.pendingAuditSessions||[])]){
     try{
+      if(!queued?.owner_user_id || String(queued.owner_user_id)!==String(currentUserId)){
+        console.warn('Antrean sesi audit ditahan: akun pembuat tidak cocok dengan akun yang sedang login.');
+        continue;
+      }
       const session={...queued.session};
       if(!session.id || !Array.isArray(queued.indicators) || !queued.indicators.length){
         throw new Error('Antrean sesi audit tidak lengkap; data lokal dipertahankan.');
@@ -874,7 +881,7 @@ $('auditForm').addEventListener('submit',async e=>{
       delete rec._indicatorIndex;
     }
 
-    const queueItem={session:payload.session,indicators:records};
+    const queueItem={owner_user_id:currentUserId||null,session:payload.session,indicators:records};
     state.pendingAuditSessions.push(queueItem);
     state.auditSessions=[{...queueItem.session,_pending:true},...state.auditSessions.filter(x=>String(x.id)!==String(queueItem.session.id))];
     const localRows=records.map((r,i)=>({...r,id:'pending-'+payload.session.id+'-'+i,created_at:new Date().toISOString(),_pendingSession:true}));
