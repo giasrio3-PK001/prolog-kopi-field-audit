@@ -2462,14 +2462,14 @@ function renderRoleChangeRequests(){
   if(formCard) formCard.hidden=!eligible;
   if(intro){
     intro.textContent=isReviewer
-      ? 'Hanya GM yang dapat menyetujui atau menolak. OM, HR, SPV Area, dan Headbar dapat mengajukan sesuai batas kewenangan.'
+      ? 'GM, OM, dan HR dapat menyetujui atau menolak. SPV Area, OM, HR, dan Headbar dapat mengajukan sesuai batas kewenangan.'
       : currentRole==='HEADBAR'
         ? 'Headbar hanya dapat mengajukan kenaikan crew Part time menjadi Full-time di outlet tanggung jawabnya.'
-        : 'Pilih crew dan jabatan tujuan. SPV Area, OM, dan HR dapat mengajukan perubahan jabatan crew. Pengajuan berlaku setelah disetujui GM.';
+        : 'Pilih crew dan jabatan tujuan. SPV Area, OM, dan HR dapat mengajukan perubahan jabatan crew. Pengajuan diproses oleh GM, OM, atau HR.';
   }
   const listTitle=$('roleRequestListTitle');
   const listKicker=$('roleRequestListKicker');
-  if(listTitle) listTitle.textContent=isReviewer?'Antrean Persetujuan GM':'Riwayat Pengajuan';
+  if(listTitle) listTitle.textContent=isReviewer?'Antrean Persetujuan Jabatan':'Riwayat Pengajuan';
   if(listKicker) listKicker.textContent=isReviewer?'MENUNGGU KEPUTUSAN':'RIWAYAT PENGAJUAN';
   if(refresh) refresh.textContent='Refresh';
   renderRoleRequestFormOptions();
