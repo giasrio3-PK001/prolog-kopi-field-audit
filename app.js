@@ -23,6 +23,9 @@ const state = {
   sopProgress: [],
   roleChangeRequests: [],
   roleChangeError: '',
+  accountRoleAccounts: [],
+  accountRoleRequests: [],
+  accountRoleError: '',
   roleRequestCrews: [],
   roleRequestCrewError: '',
   roleRequestCrewSource: '',
@@ -57,13 +60,14 @@ function scopeOutletsForCurrentUser(outlets=[]){
   const allowedNames = new Set(Array.from(currentUserOutletNames).map(norm));
   return outlets.filter(outlet => allowedNames.has(norm(outlet.name)));
 }
+function canManageAccountRoles(role=currentRole){ return ['GM','OM','HR'].includes(role); }
 function allowedTabsForRole(role){
-  // Headbar dapat mengakses Dashboard, Audit Lapangan, dan form pengajuan sendiri.
-  // Hak approval tetap dibatasi oleh canApproveRoleRequests() untuk GM, OM, dan HR.
+  // Headbar / Outlet Leader shares one role and cannot access management accounts.
   if(role==='HEADBAR') return ['dashboard','audit','rolechange'];
   if(role==='UNKNOWN') return ['dashboard','audit'];
-  // Crew Performance sudah tersedia di aplikasi dan termasuk akses management.
-  return ['dashboard','audit','sop','coaching','performance','master','rolechange'];
+  const tabs=['dashboard','audit','sop','coaching','performance','master','rolechange'];
+  if(canManageAccountRoles(role)) tabs.push('accountmanagement');
+  return tabs;
 }
 function applyRoleAccess(){
   const allowed = allowedTabsForRole(currentRole);
@@ -309,6 +313,7 @@ if(actions.error) throw new Error('COACHING_ACTIONS: ' + actions.error.message);
     onlineMode = true;
     await loadRoleRequestCrews();
     await loadRoleChangeRequests();
+    if(canManageAccountRoles()) await loadAccountRoleManagement();
     await loadCrewKpi();
 
     hideLoginScreen();
@@ -540,6 +545,8 @@ function subscribeRealtime(){
     .on('postgres_changes',{event:'*',schema:'public',table:'audit_sessions'},payload=>handleLive('auditSession',payload))
     .on('postgres_changes',{event:'*',schema:'public',table:'coaching_actions'},payload=>handleLive('action',payload))
     .on('postgres_changes',{event:'*',schema:'public',table:'role_change_requests'},()=>loadRoleChangeRequests())
+    .on('postgres_changes',{event:'*',schema:'public',table:'account_role_change_requests'},()=>{if(canManageAccountRoles())loadAccountRoleManagement();})
+    .on('postgres_changes',{event:'*',schema:'public',table:'user_roles',filter:'user_id=eq.'+currentUserId},()=>refreshCurrentUserRole())
     .subscribe(status=>{
       if(status==='SUBSCRIBED') setConnection('● Realtime aktif','connection realtime');
     });
@@ -2526,6 +2533,162 @@ function openCrewPerformance(name){
 }
 // ================= END CREW PERFORMANCE =================
 
+
+function accountRoleLabel(role){
+  const labels={gm:'GM',om:'OM',spv_area:'SPV Area',hr:'HR',headbar:'Headbar / Outlet Leader'};
+  return labels[norm(role)] || (role?'Role tidak dikenal':'Belum diberi role');
+}
+function formatAccountDate(value){
+  if(!value)return 'Belum pernah login';
+  const date=new Date(value);
+  return Number.isNaN(date.getTime())?'-':date.toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'})+' WIB';
+}
+async function loadAccountRoleManagement(){
+  if(!db || !onlineMode || !currentUserId || !canManageAccountRoles())return;
+  try{
+    const [accountsResult,requestsResult]=await Promise.all([
+      db.rpc('list_account_role_management'),
+      db.from('account_role_change_requests').select('*').order('created_at',{ascending:false}).limit(100)
+    ]);
+    if(accountsResult.error)throw accountsResult.error;
+    if(requestsResult.error)throw requestsResult.error;
+    state.accountRoleAccounts=accountsResult.data||[];
+    state.accountRoleRequests=requestsResult.data||[];
+    state.accountRoleError='';
+  }catch(err){
+    state.accountRoleError=err?.message||'Gagal memuat data Role Management.';
+    state.accountRoleAccounts=[];
+    state.accountRoleRequests=[];
+    console.warn('Role Management tidak dapat dimuat:',state.accountRoleError);
+  }
+  renderAccountRoleManagement();
+}
+function renderAccountRoleManagement(){
+  if(!canManageAccountRoles())return;
+  const accountsHost=$('accountRoleAccountList');
+  const requestsHost=$('accountRoleRequestList');
+  const targetSelect=$('accountRoleTarget');
+  if(!accountsHost||!requestsHost||!targetSelect)return;
+  if(state.accountRoleError){
+    accountsHost.innerHTML='<div class="empty">Data akun belum dapat dimuat: '+esc(state.accountRoleError)+'</div>';
+    requestsHost.innerHTML='<div class="empty">Data pengajuan role belum dapat dimuat.</div>';
+    targetSelect.innerHTML='<option value="">Data akun belum tersedia</option>';
+    targetSelect.disabled=true;
+    return;
+  }
+
+  const previousTarget=targetSelect.value;
+  const accounts=state.accountRoleAccounts||[];
+  accountsHost.innerHTML=accounts.map(account=>{
+    const status=String(account.account_status||'ACTIVE').toUpperCase();
+    const lastLogin=account.last_sign_in_at?formatAccountDate(account.last_sign_in_at):'Belum pernah login';
+    const role=accountRoleLabel(account.account_role);
+    return '<article class="account-role-card"><div class="account-role-card-head"><strong>'+esc(account.email||'Email tidak tersedia')+'</strong>'+statusBadge(status)+'</div><div class="account-role-current"><span>Role saat ini</span><strong>'+esc(role)+'</strong></div><div class="account-role-meta">Login terakhir: '+esc(lastLogin)+'</div></article>';
+  }).join('')||'<div class="empty">Belum ada akun yang terdaftar.</div>';
+
+  const targets=accounts.filter(account=>String(account.user_id)!==String(currentUserId));
+  targetSelect.innerHTML='<option value="">Pilih akun yang akan diberi role</option>'+targets.map(account=>
+    '<option value="'+esc(account.user_id)+'">'+esc(account.email||account.user_id)+' · '+esc(accountRoleLabel(account.account_role))+'</option>'
+  ).join('');
+  targetSelect.disabled=targets.length===0;
+  if(targets.some(account=>String(account.user_id)===previousTarget))targetSelect.value=previousTarget;
+
+  const requests=state.accountRoleRequests||[];
+  requestsHost.innerHTML=requests.map(request=>{
+    const pending=norm(request.status)==='pending';
+    const previous=accountRoleLabel(request.previous_role);
+    const requested=accountRoleLabel(request.requested_role);
+    const created=formatAccountDate(request.created_at);
+    const reviewer=request.reviewer_email
+      ? '<p class="account-role-note">Diputuskan oleh <strong>'+esc(request.reviewer_email)+'</strong> · '+esc(formatAccountDate(request.reviewed_at))+'</p>'
+      : '';
+    const decision=pending&&currentRole==='GM'
+      ? '<div class="role-request-actions"><button class="primary-btn small-btn" type="button" data-account-role-review="approve" data-account-role-request-id="'+esc(request.id)+'">Setujui &amp; Terapkan</button><button class="ghost-btn small-btn" type="button" data-account-role-review="reject" data-account-role-request-id="'+esc(request.id)+'">Tolak</button></div>'
+      : '';
+    return '<article class="account-role-request-card"><div class="role-request-head"><div><strong>'+esc(request.target_email)+'</strong><div class="role-request-meta">Diajukan oleh '+esc(request.requester_email)+' · '+esc(accountRoleLabel(request.requester_role))+' · '+esc(created)+'</div></div>'+statusBadge(String(request.status||'pending').toUpperCase())+'</div><div class="account-role-transition"><span>'+esc(previous)+'</span><strong>→</strong><span>'+esc(requested)+'</span></div><p class="account-role-note">'+esc(request.notes||'Tidak ada alasan yang dicantumkan.')+'</p>'+(request.review_notes?'<p class="account-role-note"><strong>Catatan GM:</strong> '+esc(request.review_notes)+'</p>':'')+reviewer+decision+'</article>';
+  }).join('')||'<div class="empty">Belum ada pengajuan perubahan role.</div>';
+}
+async function refreshCurrentUserRole(){
+  if(!db||!onlineMode||!currentUserId)return;
+  try{
+    const {data,error}=await db.from('user_roles').select('role').eq('user_id',currentUserId);
+    if(error)throw error;
+    const nextRole=resolveRole((data||[]).map(row=>row.role));
+    if(nextRole==='UNKNOWN'){
+      await db.auth.signOut();
+      onlineMode=false;
+      currentUserEmail='';currentUserId='';currentRole='UNKNOWN';currentUserOutletNames=new Set();
+      state.accountRoleAccounts=[];state.accountRoleRequests=[];state.accountRoleError='';
+      showLoginScreen('Role akun Anda telah dicabut. Hubungi GM.');
+      return;
+    }
+    if(nextRole!==currentRole){
+      currentRole=nextRole;
+      applyRoleAccess();
+      renderAll();
+      if(canManageAccountRoles())await loadAccountRoleManagement();
+      showToast('Role akun diperbarui menjadi '+accountRoleLabel((data||[])[0]?.role)+'.');
+    }
+  }catch(err){
+    console.warn('Gagal memperbarui role sesi:',err?.message||err);
+  }
+}
+$('accountRoleRequestForm')?.addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(!canManageAccountRoles()||!db||!onlineMode){showToast('Hanya GM, OM, dan HR yang dapat mengajukan role.');return;}
+  const target=$('accountRoleTarget')?.value||'';
+  const requestedRole=$('accountRoleRequested')?.value||'';
+  const notes=$('accountRoleReason')?.value.trim()||'';
+  if(!target){showToast('Pilih akun terlebih dahulu.');return;}
+  if(!requestedRole){showToast('Pilih role tujuan.');return;}
+  if(!notes){showToast('Alasan perubahan role wajib diisi.');return;}
+  const button=$('accountRoleSubmitBtn');
+  if(button){button.disabled=true;button.textContent='Mengirim...';}
+  try{
+    const {data,error}=await db.rpc('submit_account_role_change_request',{
+      p_target_user_id:target,p_requested_role:requestedRole,p_notes:notes
+    });
+    if(error)throw error;
+    if(data?.success===false)throw new Error(data.message||'Pengajuan role gagal dibuat.');
+    $('accountRoleRequestForm').reset();
+    await loadAccountRoleManagement();
+    showToast('Pengajuan role berhasil dikirim. Perubahan menunggu persetujuan GM.');
+  }catch(err){
+    showToast('Gagal mengajukan perubahan role: '+(err?.message||'error'));
+  }finally{
+    if(button){button.disabled=false;button.textContent='Kirim Pengajuan Role';}
+  }
+});
+$('refreshAccountRoleManagement')?.addEventListener('click',async()=>{
+  await loadAccountRoleManagement();
+  showToast(state.accountRoleError?'Gagal memuat Role Management.':'Daftar akun dan pengajuan role diperbarui.');
+});
+$('accountRoleRequestList')?.addEventListener('click',async e=>{
+  const button=e.target.closest('[data-account-role-review]');
+  if(!button)return;
+  if(currentRole!=='GM'){showToast('Hanya GM yang dapat menyetujui perubahan role.');return;}
+  if(!db||!onlineMode){showToast('Koneksi Supabase belum aktif.');return;}
+  const approved=button.dataset.accountRoleReview==='approve';
+  const requestId=button.dataset.accountRoleRequestId;
+  if(!confirm(approved?'Setujui dan terapkan perubahan role akun ini?':'Tolak pengajuan perubahan role akun ini?'))return;
+  const notes=prompt(approved?'Catatan persetujuan (opsional):':'Alasan penolakan (wajib):','');
+  if(notes===null)return;
+  if(!approved&&!notes.trim()){showToast('Alasan penolakan wajib diisi.');return;}
+  button.disabled=true;
+  try{
+    const {data,error}=await db.rpc('review_account_role_change_request',{
+      p_request_id:requestId,p_approved:approved,p_review_notes:notes||null
+    });
+    if(error)throw error;
+    if(data?.success===false)throw new Error(data.message||'Keputusan role gagal diproses.');
+    await loadAccountRoleManagement();
+    showToast(approved?'Role akun berhasil diterapkan. Pengguna akan menerima role baru setelah sesi diperbarui.':'Pengajuan role ditolak.');
+  }catch(err){
+    showToast('Gagal memproses pengajuan role: '+(err?.message||'error'));
+    await loadAccountRoleManagement();
+  }
+});
+
 function roleLabel(role){
   const labels={gm:'GM',om:'OM',hr:'HR',spv_area:'SPV Area',headbar:'Headbar',outlet_leader:'Outlet Leader',assistant_head_bar:'Assistant Head Bar',full_time:'Fulltime',fulltime:'Fulltime',part_time:'Part time',parttime:'Part time'};
   const values=String(role || '').split(',').map(value=>value.trim()).filter(Boolean);
@@ -2744,6 +2907,7 @@ function renderAll(){
   if(canAccessTab('coaching')) renderCoaching();
   if(canAccessTab('master')) renderMasterData();
   if(canAccessTab('performance')) { renderCrewPerformance(); renderCrewKpi(); }
+  if(canManageAccountRoles()) renderAccountRoleManagement();
 
   if(onlineMode && db){
     let btn = document.getElementById('appLogoutBtn');
@@ -2785,7 +2949,7 @@ function switchTab(tab){
   if(!canAccessTab(tab)){ showToast('Akses fitur ini dibatasi untuk role Anda.'); switchTab('dashboard'); return; }
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));
   document.querySelectorAll('.tab-panel').forEach(x=>x.classList.toggle('active',x.id==='tab-'+tab));
-  const titles={audit:['Audit Lapangan','Input cepat, dependent dropdown, dan auto-diagnosis.'],dashboard:['Dashboard','Operational control center untuk outlet, SOP, risk, dan coaching.'],sop:['SOP Control','Pantau kesiapan 32 SOP dan buka detail indikator.'],coaching:['Coaching','Kelola action, PIC, due date, dan SLA follow-up.'],performance:['Crew Performance','Analisis performa individu berdasarkan histori 32 SOP dan seluruh indikator.'],master:['Master Data','Kelola outlet, data crew, status, dan perpindahan penempatan.'],rolechange:[canApproveRoleRequests()?'Pengajuan & Approval Jabatan':'Pengajuan Jabatan','Perubahan jabatan crew melalui persetujuan HR, OM, atau GM.']};
+  const titles={audit:['Audit Lapangan','Input cepat, dependent dropdown, dan auto-diagnosis.'],dashboard:['Dashboard','Operational control center untuk outlet, SOP, risk, dan coaching.'],sop:['SOP Control','Pantau kesiapan 32 SOP dan buka detail indikator.'],coaching:['Coaching','Kelola action, PIC, due date, dan SLA follow-up.'],performance:['Crew Performance','Analisis performa individu berdasarkan histori 32 SOP dan seluruh indikator.'],master:['Master Data','Kelola outlet, data crew, status, dan perpindahan penempatan.'],rolechange:[canApproveRoleRequests()?'Pengajuan & Approval Jabatan':'Pengajuan Jabatan','Perubahan jabatan crew melalui persetujuan HR, OM, atau GM.'],accountmanagement:['Role Management','Pengajuan dan persetujuan perubahan role akun.']};
   $('pageTitle').textContent=titles[tab][0]; $('pageSubtitle').textContent=titles[tab][1];
   if(tab==='sop') renderSopControl();
   if(tab==='dashboard') renderDashboard();
@@ -2796,6 +2960,7 @@ function switchTab(tab){
     loadRoleRequestCrews();
     loadRoleChangeRequests();
   }
+  if(tab==='accountmanagement' && canManageAccountRoles()) loadAccountRoleManagement();
 }
 
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
