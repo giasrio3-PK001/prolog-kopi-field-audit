@@ -1925,6 +1925,55 @@ function crewPerformanceData(name){
     criticalRatings:audits.filter(a=>Number(a.score)<=2).length
   };
 }
+// ================= 90-DAY CREW POSITION EVALUATION =================
+let crewKpiRows=[];
+let crewKpiLoadError='';
+function crewKpiLabel(value){
+  return ({PROMOTION_CANDIDATE:'Kandidat promosi',REVIEW_DOWNWARD:'Perlu review penurunan',MONITOR:'Monitor',INSUFFICIENT_DATA:'Data belum cukup'})[value]||value||'—';
+}
+function crewKpiBadge(value){
+  const cls=value==='PROMOTION_CANDIDATE'?'ok':value==='REVIEW_DOWNWARD'?'bad':value==='MONITOR'?'warn':'neutral';
+  return '<span class="badge '+cls+'">'+esc(crewKpiLabel(value))+'</span>';
+}
+async function loadCrewKpi(){
+  const status=$('crewKpiStatus');
+  if(!status)return;
+  if(!db||!onlineMode){crewKpiLoadError='Koneksi Supabase belum aktif.';renderCrewKpi();return;}
+  status.textContent='Memuat KPI 90 hari…';
+  try{
+    const {data,error}=await db.from('crew_kpi_90d').select('*').order('crew_name',{ascending:true});
+    if(error)throw error;
+    crewKpiRows=Array.isArray(data)?data:[];
+    crewKpiLoadError='';
+  }catch(err){
+    crewKpiRows=[];
+    crewKpiLoadError=err?.message||'Gagal membaca view crew_kpi_90d.';
+  }
+  renderCrewKpi();
+}
+function renderCrewKpi(){
+  const host=$('crewKpiList'),summary=$('crewKpiSummary'),status=$('crewKpiStatus');
+  if(!host||!summary||!status)return;
+  if(crewKpiLoadError){
+    summary.innerHTML='';
+    status.textContent='KPI belum dapat dimuat: '+crewKpiLoadError+' Pastikan migrasi KPI 90 hari sudah dijalankan dan akses view tersedia.';
+    host.innerHTML='<div class="empty">Belum ada data evaluasi yang dapat ditampilkan.</div>';
+    return;
+  }
+  const counts=['PROMOTION_CANDIDATE','REVIEW_DOWNWARD','MONITOR','INSUFFICIENT_DATA'].map(k=>[k,crewKpiRows.filter(r=>r.recommendation===k).length]);
+  summary.innerHTML=counts.map(([k,v])=>'<div class="kpi"><div class="v">'+v+'</div><div class="l">'+esc(crewKpiLabel(k))+'</div></div>').join('');
+  const q=norm($('crewKpiSearch')?.value||'');
+  const filter=$('crewKpiRecommendationFilter')?.value||'ALL';
+  const rows=crewKpiRows.filter(r=>(filter==='ALL'||r.recommendation===filter)&&(!q||[r.crew_id,r.crew_name,r.current_outlet,r.master_position].some(v=>norm(v).includes(q))));
+  status.textContent=rows.length+' crew ditampilkan · Jendela evaluasi: 90 hari · Minimum: 5 sesi audit.';
+  host.innerHTML=rows.map(r=>{
+    const score=r.avg_score_90d===null||r.avg_score_90d===undefined?'—':Number(r.avg_score_90d).toFixed(2);
+    const sample=Number(r.audit_session_count_90d||0);
+    return '<article class="crew-performance-card"><div class="crew-performance-card-head"><div class="crew-performance-identity"><strong>'+esc(r.crew_name||'Nama tidak tersedia')+'</strong><span class="master-id">'+esc(r.crew_id||'')+'</span><div class="row-sub">'+esc(r.current_outlet||'Outlet tidak tercatat')+' · '+esc(r.master_position||'Jabatan tidak tercatat')+'</div></div><div class="crew-performance-score"><strong>'+score+'</strong><small>Rata-rata / 5</small></div></div><div class="crew-performance-metrics"><span class="mini">'+sample}/5 sesi minimum</span><span class="mini">'+Number(r.total_indicator_ratings_90d||0)+' penilaian indikator</span><span class="mini">Audit terakhir: '+esc(r.last_audit_date_90d||'—')+'</span></div>'+crewKpiBadge(r.recommendation)+(sample<5?'<div class="performance-no-data">Belum memenuhi sampel minimum. Rekomendasi belum dapat ditetapkan.</div>':'')+'</article>';
+  }).join('')||'<div class="empty">Tidak ada crew sesuai filter.</div>';
+}
+// ================= END 90-DAY CREW POSITION EVALUATION =================
+
 function renderCrewPerformance(){
   const list=$('crewPerformanceList');
   if(!list)return;
@@ -2209,7 +2258,7 @@ function renderAll(){
   if(canAccessTab('sop')) renderSopControl();
   if(canAccessTab('coaching')) renderCoaching();
   if(canAccessTab('master')) renderMasterData();
-  if(canAccessTab('performance')) renderCrewPerformance();
+  if(canAccessTab('performance')) { renderCrewPerformance(); renderCrewKpi(); }
 
   if(onlineMode && db){
     let btn = document.getElementById('appLogoutBtn');
@@ -2257,6 +2306,7 @@ function switchTab(tab){
   if(tab==='dashboard') renderDashboard();
   if(tab==='master') renderMasterData();
   if(tab==='performance') renderCrewPerformance();
+  if(tab==='performance') loadCrewKpi();
   if(tab==='rolechange'){
     loadRoleRequestCrews();
     loadRoleChangeRequests();
@@ -2524,6 +2574,9 @@ $('crewReactivateForm').addEventListener('submit',async e=>{
   }catch(err){showToast('Gagal mengaktifkan crew: '+(err?.message||'error'));}
 });
 $('crewPerformanceSearch')?.addEventListener('input',renderCrewPerformance);
+$('refreshCrewKpiBtn')?.addEventListener('click',loadCrewKpi);
+$('crewKpiRecommendationFilter')?.addEventListener('change',renderCrewKpi);
+$('crewKpiSearch')?.addEventListener('input',renderCrewKpi);
 $('crewPerformancePeriod')?.addEventListener('change',renderCrewPerformance);
 $('crewPerformanceOutlet')?.addEventListener('change',renderCrewPerformance);
 $('crewPerformanceList')?.addEventListener('click',e=>{const button=e.target.closest('[data-performance-open]');if(button)openCrewPerformance(button.dataset.performanceOpen);});
