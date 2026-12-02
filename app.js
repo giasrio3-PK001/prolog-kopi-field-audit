@@ -2603,7 +2603,7 @@ function updateRoleRequestTypeFields(){
   if(roleWrap) roleWrap.hidden=movement;
   if(roleSelect) roleSelect.required=!movement;
   if(destinationWrap) destinationWrap.hidden=!movement;
-  if(startWrap) startWrap.hidden=!movement;
+  if(startWrap) startWrap.hidden=false;
   if(endWrap) endWrap.hidden=type!=='rolling';
   if(destinationSelect) destinationSelect.required=movement;
   if(startInput){
