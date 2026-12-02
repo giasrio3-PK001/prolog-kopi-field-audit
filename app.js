@@ -2642,12 +2642,12 @@ $('roleRequestForm')?.addEventListener('submit',async e=>{
   if(!db || !onlineMode || !currentUserId){showToast('Login dan koneksi Supabase diperlukan.');return;}
   if(!canSubmitRoleRequest() || currentRole==='GM'){showToast('Role akun ini tidak dapat mengajukan.');return;}
   const requestType=$('roleRequestType')?.value || 'promotion';
+  const subjectCrewId=$('roleRequestCrew')?.value || '';
+  const subjectCrew=roleRequestCrewRows().find(c=>c.crew_id===subjectCrewId);
   const crewPositionToValue={outletleader:'outlet_leader',headbar:'headbar',assistantheadbar:'assistant_head_bar',fulltime:'full_time',parttime:'part_time'};
   const requestedRole=['rolling','mutation'].includes(requestType)
     ? (crewPositionToValue[positionKey(subjectCrew?.position)] || '')
     : norm($('roleRequestRole')?.value);
-  const subjectCrewId=$('roleRequestCrew')?.value || '';
-  const subjectCrew=roleRequestCrewRows().find(c=>c.crew_id===subjectCrewId);
   const destinationOutlet=$('roleRequestDestination')?.value || null;
   const startDate=$('roleRequestStartDate')?.value || today();
   const endDate=$('roleRequestEndDate')?.value || null;
