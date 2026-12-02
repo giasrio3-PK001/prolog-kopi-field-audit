@@ -676,6 +676,19 @@ function updateIndicators(code){
     <h3>${idx+1}. ${esc(i.indicator)}</h3>${i.priority==='HIGH'?'<div class="indicator-priority">PRIORITAS HIGH</div>':''}
     <div class="score-picker">${[5,4,3,2,1].map(s=>`<button type="button" class="score-btn" data-indicator-score="${idx}" data-score="${s}">${s}</button>`).join('')}</div>
     <div class="indicator-score-summary" data-summary="${idx}"></div>
+    <details class="indicator-specific-fields" style="margin:10px 0;border:1px solid #eaecf0;border-radius:10px;padding:10px">
+      <summary style="font-weight:750;font-size:12px;cursor:pointer">Temuan & tindakan khusus indikator (opsional)</summary>
+      <div class="grid two" style="margin-top:10px">
+        <label class="full">Temuan indikator<textarea rows="2" data-indicator-field="finding" placeholder="Temuan khusus pada indikator ini"></textarea></label>
+        <label>Root cause<select data-indicator-field="root_cause"><option value="">Tidak diisi</option><option>SOP</option><option>Manpower</option><option>People</option><option>System Outlet</option></select></label>
+        <label>Tipe diagnosis<select data-indicator-field="diagnosis_type"><option value="">Ikuti diagnosis sesi</option><option>Individual</option><option>Crew Pattern</option><option>Outlet Pattern</option><option>Area-wide</option></select></label>
+        <label class="full">Detail root cause<textarea rows="2" data-indicator-field="root_cause_detail" placeholder="Penyebab khusus indikator"></textarea></label>
+        <label class="full">Tindakan indikator<textarea rows="2" data-indicator-field="action" placeholder="Tindakan khusus indikator"></textarea></label>
+        <label>PIC indikator<input data-indicator-field="pic_action" placeholder="PIC"></label>
+        <label>Due date indikator<input type="date" data-indicator-field="due_date"></label>
+        <label>Status follow-up<select data-indicator-field="follow_up"><option value="">Tidak diisi</option><option>DONE</option><option>OPEN</option><option>ON PROGRESS</option></select></label>
+      </div>
+    </details>
     <div class="indicator-evidence">
       <div class="indicator-evidence-title">Foto Evidence Indikator</div>
       <div class="indicator-evidence-actions">
@@ -1607,6 +1620,15 @@ async function showAuditSessionDetail(rows){
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:7px">${fields}</div>${photos}
     </section>`;
   }));
+  const parentSession=state.auditSessions.find(s=>String(s.id)===String(first.audit_group_id))||null;
+  const mainFields=parentSession?[
+    ['Temuan utama',parentSession.main_finding],['Root cause utama',parentSession.main_root_cause],
+    ['Detail root cause',parentSession.main_root_cause_detail],['Diagnosis utama',parentSession.main_diagnosis_type],
+    ['Tindakan utama',parentSession.main_action],['PIC utama',parentSession.main_pic],
+    ['Due date utama',parentSession.main_due_date],['Follow-up utama',parentSession.main_follow_up],
+    ['Prioritas sesi',parentSession.priority]
+  ].filter(([k,v])=>v!==null&&v!==undefined&&String(v).trim()!=='')
+   .map(([k,v])=>`<div style="background:#f8fafc;border:1px solid #eaecf0;border-radius:9px;padding:9px"><div style="font-size:10px;color:#667085;font-weight:800">${esc(k)}</div><div style="font-size:12px;font-weight:650;margin-top:4px;white-space:pre-wrap">${esc(v)}</div></div>`).join(''):'';
   const modal=document.createElement('div');
   modal.id='auditSessionDetailModal';
   modal.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.68);display:flex;align-items:center;justify-content:center;padding:10px;overflow:auto';
@@ -1620,6 +1642,7 @@ async function showAuditSessionDetail(rows){
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:7px;margin-top:12px">
       ${[['Tanggal',first.audit_date],['Jam',first.audit_time],['Jabatan',first.position],['Shift',first.shift],['Auditor',first.auditor]].filter(([k,v])=>v!==null&&v!==undefined&&String(v).trim()!=='').map(([k,v])=>`<div style="background:#f8fafc;border:1px solid #eaecf0;border-radius:9px;padding:9px"><div style="font-size:10px;color:#667085;font-weight:800">${k}</div><div style="font-size:12px;font-weight:650;margin-top:4px">${esc(v)}</div></div>`).join('')}
     </div>
+    ${mainFields?`<h3 style="font-size:13px;color:#694d35;margin:18px 0 8px">TEMUAN & TINDAKAN UTAMA SESI</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:7px">${mainFields}</div>`:''}
     <h3 style="font-size:13px;color:#694d35;margin:18px 0 8px">RINCIAN SETIAP INDIKATOR</h3>${blocks.join('')}
     <div style="border-top:1px solid #eaecf0;margin-top:18px;padding-top:12px;font-size:10px;color:#667085;text-align:center">PROLOG KOPI · FIELD AUDIT OPERATIONAL CONTROL</div>
   </div>`;
