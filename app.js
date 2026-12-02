@@ -2603,8 +2603,23 @@ function updateRoleRequestTypeFields(){
   if(startWrap) startWrap.hidden=!movement;
   if(endWrap) endWrap.hidden=type!=='rolling';
   if(destinationSelect) destinationSelect.required=movement;
-  if(startInput) startInput.required=movement;
-  if(endInput) endInput.required=type==='rolling';
+  if(startInput){
+    startInput.required=movement;
+    if(movement){
+      const todayValue=today();
+      startInput.value=todayValue;
+      startInput.min=todayValue;
+      startInput.max=todayValue;
+    }
+  }
+  if(endInput){
+    endInput.required=type==='rolling';
+    if(type==='rolling' && startInput?.value){
+      const minEnd=new Date(startInput.value+'T00:00:00');
+      minEnd.setDate(minEnd.getDate()+1);
+      endInput.min=minEnd.toISOString().slice(0,10);
+    }
+  }
   const crew=roleRequestCrewRows().find(c=>c.crew_id===($('roleRequestCrew')?.value||''));
   if(roleSelect){
     roleSelect.disabled=movement;
