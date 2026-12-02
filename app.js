@@ -56,7 +56,7 @@ function scopeOutletsForCurrentUser(outlets=[]){
   return outlets.filter(outlet => allowedNames.has(norm(outlet.name)));
 }
 function allowedTabsForRole(role){
-  if(role==='HEADBAR') return ['dashboard','audit','rolechange'];
+  if(role==='HEADBAR') return ['dashboard','audit'];
   if(role==='UNKNOWN') return ['dashboard','audit'];
   // Crew Performance sudah tersedia di aplikasi dan termasuk akses management.
   return ['dashboard','audit','sop','coaching','performance','master','rolechange'];
@@ -2328,11 +2328,12 @@ function currentCrewPosition(crew){
   return crew?.assignment_position || crew?.master_position || crew?.position || 'Staff';
 }
 function canSubmitRoleRequest(){
-  return ['OM','HR','SPV_AREA','HEADBAR','OM_HR_SPV'].includes(currentRole);
+  // SPV Area is management and does not submit individual crew-position requests.
+  return ['OM','HR','HEADBAR','OM_HR_SPV'].includes(currentRole);
 }
 function canApproveRoleRequests(){
-  // Role-change approvals are permitted for GM, OM, and HR.
-  return ['GM','OM','HR'].includes(currentRole);
+  // Final governance rule: only GM may approve or reject role changes.
+  return currentRole === 'GM';
 }
 function roleRequestCrewRows(){
   return (state.roleRequestCrews || []).map(c=>({
@@ -2461,14 +2462,14 @@ function renderRoleChangeRequests(){
   if(formCard) formCard.hidden=!eligible;
   if(intro){
     intro.textContent=isReviewer
-      ? 'HR, OM, dan GM dapat menyetujui atau menolak. OM, HR, SPV Area, dan Headbar dapat mengajukan sesuai batas kewenangan.'
+      ? 'Hanya GM yang dapat menyetujui atau menolak. OM, HR, dan Headbar dapat mengajukan sesuai batas kewenangan.'
       : currentRole==='HEADBAR'
         ? 'Headbar hanya dapat mengajukan kenaikan crew Part time menjadi Full-time di outlet tanggung jawabnya.'
-        : 'Pilih crew dan jabatan tujuan. Pengajuan berlaku setelah disetujui HR, OM, atau GM.';
+        : 'Pilih crew dan jabatan tujuan. Pengajuan berlaku setelah disetujui GM.';
   }
   const listTitle=$('roleRequestListTitle');
   const listKicker=$('roleRequestListKicker');
-  if(listTitle) listTitle.textContent=isReviewer?'Antrean Persetujuan HR / OM / GM':'Riwayat Pengajuan';
+  if(listTitle) listTitle.textContent=isReviewer?'Antrean Persetujuan GM':'Riwayat Pengajuan';
   if(listKicker) listKicker.textContent=isReviewer?'MENUNGGU KEPUTUSAN':'RIWAYAT PENGAJUAN';
   if(refresh) refresh.textContent='Refresh';
   renderRoleRequestFormOptions();
