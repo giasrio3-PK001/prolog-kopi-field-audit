@@ -44,6 +44,10 @@ begin
 
   v_session_id := coalesce(nullif(p_session->>'id', '')::uuid, gen_random_uuid());
 
+  -- Serialize retries using the same client-generated session UUID. This avoids
+  -- concurrent duplicate-parent inserts when an offline retry races another request.
+  perform pg_advisory_xact_lock(hashtextextended(v_session_id::text, 0));
+
   -- Validate each child row against the parent identity before inserting anything.
   if exists (
     select 1
