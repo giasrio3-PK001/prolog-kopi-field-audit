@@ -695,13 +695,7 @@ function updateCrewSelect(outlet){
     arr,
     c => c.crew_id,
     c => {
-      const position =
-        c.assignment_position ||
-        c.master_position ||
-        c.position ||
-        '';
-
-      return `${c.name}${position ? ' - ' + position : ''}`;
+      return `${c.name} - Staff`;
     },
     'Pilih crew'
   );
