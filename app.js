@@ -2451,6 +2451,7 @@ function renderRoleRequestFormOptions(){
   const oldRole=roleSelect.value;
   roleSelect.innerHTML='<option value="">Pilih tujuan</option>'+choices.map(x=>`<option value="${x.value}">${x.label}</option>`).join('');
   if(choices.some(x=>x.value===oldRole)) roleSelect.value=oldRole;
+  updateRoleRequestTypeFields();
 }
 async function loadRoleChangeRequests(){
   if(!db || !onlineMode || !currentUserId) return;
@@ -2592,11 +2593,19 @@ function updateRoleRequestTypeFields(){
   const type=$('roleRequestType')?.value || 'promotion';
   const movement=['rolling','mutation'].includes(type);
   const destinationWrap=$('roleRequestDestinationWrap');
+  const startWrap=$('roleRequestStartWrap');
   const endWrap=$('roleRequestEndWrap');
+  const destinationSelect=$('roleRequestDestination');
+  const startInput=$('roleRequestStartDate');
+  const endInput=$('roleRequestEndDate');
   const roleSelect=$('roleRequestRole');
-  const crew=roleRequestCrewRows().find(c=>c.crew_id===($('roleRequestCrew')?.value||''));
   if(destinationWrap) destinationWrap.hidden=!movement;
+  if(startWrap) startWrap.hidden=!movement;
   if(endWrap) endWrap.hidden=type!=='rolling';
+  if(destinationSelect) destinationSelect.required=movement;
+  if(startInput) startInput.required=movement;
+  if(endInput) endInput.required=type==='rolling';
+  const crew=roleRequestCrewRows().find(c=>c.crew_id===($('roleRequestCrew')?.value||''));
   if(roleSelect){
     if(movement && crew){
       const key=positionKey(crew.position);
