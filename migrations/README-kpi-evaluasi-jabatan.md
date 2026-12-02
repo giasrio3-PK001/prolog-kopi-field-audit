@@ -2,7 +2,9 @@
 
 ## Intended policy
 - Rolling 90-day evaluation window.
-- At least 5 audit records per crew before a recommendation is generated.
+- At least 5 audit sessions per crew before a recommendation is generated; indicator rows are not sessions.
+- For new audits, one non-null `audit_group_id` represents one session.
+- Legacy audits without `audit_group_id` are provisionally grouped by crew, date, outlet, and auditor. Treat this count as an estimate, not verified historical session identity.
 - Average < 2.50: downward review candidate; not an automatic demotion.
 - Average > 3.70: promotion candidate; not an automatic promotion.
 - 2.50 through 3.70 inclusive: monitor.
@@ -20,6 +22,8 @@
 
 ## Data integrity
 - KPI uses stable text `crew_id` linkage, not display name.
+- KPI average score is calculated across indicator rows; the minimum-data threshold is calculated from sessions.
+- Legacy session grouping can overcount or undercount if one real session spans different dates/outlets/auditors, or separate sessions share the same grouping fields.
 - Legacy backfill only attaches records where normalized name uniquely matches exactly one master crew.
 - Ambiguous and unmatched audit history remains unlinked for review.
 - Do not link audit records based on outlet alone or fuzzy name matching without human review.
