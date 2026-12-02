@@ -1,4 +1,4 @@
-const CACHE = 'prolog-field-audit-v8-account-scoped-audit-queue';
+const CACHE = 'prolog-field-audit-v9-evidence-upload-cleanup';
 
 const ASSETS = [
   './',
