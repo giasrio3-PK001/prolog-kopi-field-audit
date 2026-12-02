@@ -115,4 +115,29 @@ left join pg_publication_tables pt
  and pt.tablename = t.table_name
 order by t.table_name;
 
+-- 6) Verify the RPC and narrowly scoped Storage helper function security.
+with targets(signature, expected_security_definer) as (
+  values
+    ('public.create_audit_session_with_indicators(jsonb,jsonb)', false),
+    ('public.audit_evidence_object_is_unlinked(text)', true)
+)
+select
+  t.signature,
+  (p.oid is not null) as function_exists,
+  p.prosecdef as security_definer,
+  t.expected_security_definer,
+  case when p.oid is null then null
+       else has_function_privilege('authenticated', p.oid, 'EXECUTE') end as authenticated_can_execute,
+  case when p.oid is null then null
+       else has_function_privilege('anon', p.oid, 'EXECUTE') end as anon_can_execute
+from targets t
+left join pg_proc p
+  on p.oid = to_regprocedure(t.signature)
+order by t.signature;
+
+-- Expected after the migrations:
+-- create_audit_session_with_indicators: function_exists=true, security_definer=false,
+--   authenticated_can_execute=true, anon_can_execute=false.
+-- audit_evidence_object_is_unlinked: function_exists=true, security_definer=true,
+--   authenticated_can_execute=true, anon_can_execute=false.
 -- END: no database changes have been made.
