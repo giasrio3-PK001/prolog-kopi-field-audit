@@ -972,20 +972,27 @@ function evidenceStoragePath(value){
     try{
       const parsed=new URL(stored);
       const configuredOrigin=cfg.SUPABASE_URL ? new URL(cfg.SUPABASE_URL).origin : '';
+      const trustedSupabaseHost = parsed.hostname.endsWith('.supabase.co');
       const markers=[
         '/storage/v1/object/public/audit-evidence/',
         '/storage/v1/object/sign/audit-evidence/',
         '/storage/v1/object/authenticated/audit-evidence/'
       ];
 
-      // Hanya URL dari project Supabase yang sedang dikonfigurasi yang
-      // diekstrak menjadi path. URL eksternal lama tidak diubah.
-      if(parsed.origin===configuredOrigin){
+      // URL bukti dapat berasal dari project Production saat data dimigrasikan
+      // ke Development. Hanya host Supabase resmi dan bucket audit-evidence
+      // yang diterima; file tetap diambil melalui signed URL project aktif.
+      if(parsed.origin===configuredOrigin || trustedSupabaseHost){
         for(const marker of markers){
           const index=parsed.pathname.indexOf(marker);
           if(index>=0){
             const encodedPath=parsed.pathname.slice(index+marker.length);
-            return {kind:'path',path:decodeURIComponent(encodedPath)};
+            try{
+              const path=decodeURIComponent(encodedPath);
+              if(isSafeEvidenceStoragePath(path)) return {kind:'path',path};
+            }catch(_err){
+              return {kind:'none'};
+            }
           }
         }
       }
