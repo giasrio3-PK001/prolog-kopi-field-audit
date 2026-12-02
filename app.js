@@ -2287,9 +2287,13 @@ function updateInvestigationPositionOptions(form){
   const select=form.querySelector('[name="recommended_position"]');if(!select)return;
   const current=String((state.crewEvaluationCases||[]).find(x=>String(x.id)===String(form.dataset.evalInvestigation))?.current_position||'').toLowerCase().replace(/[ _-]/g,'');
   const options=[['outlet_leader','Outlet Leader'],['headbar','Headbar'],['assistant_head_bar','Assistant Head Bar'],['full_time','Fulltime'],['part_time','Part time']];
+  const transitions={
+    promotion:{parttime:['full_time','assistant_head_bar','headbar','outlet_leader'],fulltime:['assistant_head_bar','headbar','outlet_leader'],assistantheadbar:['headbar','outlet_leader'],headbar:['outlet_leader'],outletleader:[]},
+    demotion:{outletleader:['headbar','assistant_head_bar','full_time','part_time'],headbar:['assistant_head_bar','full_time','part_time'],assistantheadbar:['full_time','part_time'],fulltime:['part_time'],parttime:[]}
+  };
   let allowed=options;
-  if(action==='PROMOTION')allowed=options.filter(([v])=>({part_time:['full_time','assistant_head_bar','headbar','outlet_leader'],full_time:['assistant_head_bar','headbar','outlet_leader'],assistant_head_bar:['headbar','outlet_leader'],headbar:['outlet_leader'],outlet_leader:[]}[current]||[]).includes(v));
-  else if(action==='DEMOTION')allowed=options.filter(([v])=>({outlet_leader:['headbar','assistant_head_bar','full_time','part_time'],headbar:['assistant_head_bar','full_time','part_time'],assistant_head_bar:['full_time','part_time'],full_time:['part_time'],part_time:[]}[current]||[]).includes(v));
+  if(action==='PROMOTION')allowed=options.filter(([v])=>(transitions.promotion[current]||[]).includes(v));
+  else if(action==='DEMOTION')allowed=options.filter(([v])=>(transitions.demotion[current]||[]).includes(v));
   else allowed=[];
   select.innerHTML='<option value="">'+(['PROMOTION','DEMOTION'].includes(action)?'Pilih jabatan tujuan':'Tidak diperlukan untuk rekomendasi ini')+'</option>'+allowed.map(([v,label])=>'<option value="'+v+'">'+label+'</option>').join('');
   select.disabled=!['PROMOTION','DEMOTION'].includes(action)||!allowed.length;
