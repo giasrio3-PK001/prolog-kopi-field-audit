@@ -2328,12 +2328,12 @@ function currentCrewPosition(crew){
   return crew?.assignment_position || crew?.master_position || crew?.position || 'Staff';
 }
 function canSubmitRoleRequest(){
-  // SPV Area is management and does not submit individual crew-position requests.
+  // SPV Area, OM, HR, and Headbar may submit within their respective limits.
   return ['OM','HR','SPV_AREA','HEADBAR','OM_HR_SPV'].includes(currentRole);
 }
 function canApproveRoleRequests(){
-  // Final governance rule: only GM may approve or reject role changes.
-  return currentRole === 'GM';
+  // GM, OM, and HR may approve or reject crew-position requests.
+  return ['GM','OM','HR'].includes(currentRole);
 }
 function roleRequestCrewRows(){
   return (state.roleRequestCrews || []).map(c=>({
