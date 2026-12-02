@@ -81,7 +81,7 @@ been applied and verified in Development. The application now stores the
 uploaded Storage path, binds each pending queue to its creating user, persists
 the session UUID before the RPC attempt, restores pending sessions after reload,
 and retries with the same payload. The service
-worker cache was bumped to `prolog-field-audit-v9-evidence-upload-cleanup`.
+worker cache was bumped to `prolog-field-audit-v10-audit-validation`.
 
 ### Mandatory Development checks
 
