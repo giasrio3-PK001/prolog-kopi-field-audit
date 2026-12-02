@@ -2607,13 +2607,15 @@ function updateRoleRequestTypeFields(){
   if(endInput) endInput.required=type==='rolling';
   const crew=roleRequestCrewRows().find(c=>c.crew_id===($('roleRequestCrew')?.value||''));
   if(roleSelect){
+    roleSelect.disabled=movement;
     if(movement && crew){
       const key=positionKey(crew.position);
       const map={outletleader:'outlet_leader',headbar:'headbar',assistantheadbar:'assistant_head_bar',fulltime:'full_time',parttime:'part_time'};
       roleSelect.value=map[key] || '';
-      roleSelect.disabled=true;
-    }else{
+    }else if(!movement){
       roleSelect.disabled=false;
+    }else{
+      roleSelect.value='';
     }
   }
   const intro=$('roleRequestIntro');
