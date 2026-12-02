@@ -90,7 +90,7 @@ from public.crews c
 left join lateral (
   select ca.outlet
   from public.crew_assignments ca
-  where ca.crew_id=c.crew_id and ca.status='ACTIVE' and ca.end_date is null
+  where ca.crew_id=c.crew_id and ca.assignment_status='ACTIVE' and ca.end_date is null
   order by ca.start_date desc
   limit 1
 ) ca on true
