@@ -811,7 +811,7 @@ function recordsAuditFromForm(){
   const cards=[...document.querySelectorAll('#indicatorAuditList .indicator-audit-card')];
   const indicators=state.indicators.filter(i=>i.sop_code===sop);
   const scores=cards.map(card=>Number(card.querySelector('.score-btn.active')?.dataset.score||0));
-  if(!outlet||!crewId||!crew||!sop||!indicators.length||scores.some(s=>s!==0&&(s<1||s>5))||!scores.some(s=>s>=1&&s<=5))return null;
+  if(!outlet||!crewId||!crew||!sop||!indicators.length||scores.some(s=>!Number.isFinite(s)||(s!==0&&(s<1||s>5)))||!scores.some(s=>s>=1&&s<=5))return null;
   const sessionId=crypto.randomUUID();
   const recurring=currentRecurring(outlet,crew,sop);
   const diagnosisType=$('diagnosisType').value;
