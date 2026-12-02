@@ -838,6 +838,12 @@ function recordsAuditFromForm(){
       review_status:score<=3?'OPEN':'MONITOR',evidence_url:null,evidence_urls:[],_indicatorIndex:idx
     };
   }).filter(Boolean);
+  // Session follow-up is an aggregate of indicator actions. A completed
+  // session-level default must never hide an indicator that is still open.
+  const indicatorStatuses=[...new Set(rows.map(r=>String(r.follow_up||'').trim().toUpperCase()).filter(Boolean))];
+  if(indicatorStatuses.includes('ON PROGRESS')) session.main_follow_up='ON PROGRESS';
+  else if(indicatorStatuses.includes('OPEN')) session.main_follow_up='OPEN';
+  else if(indicatorStatuses.length && indicatorStatuses.every(x=>x==='DONE')) session.main_follow_up='DONE';
   return {session,indicators:rows};
 }
 $('auditForm').addEventListener('submit',async e=>{
