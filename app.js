@@ -2435,7 +2435,7 @@ function renderRoleRequestFormOptions(){
     ? 'Daftar crew belum tersedia — '+state.roleRequestCrewError
     : (currentRole==='HEADBAR' ? 'Tidak ada crew Part-time di outlet ini' : 'Belum ada crew aktif');
   crewSelect.innerHTML='<option value="">'+(crews.length?'Pilih crew':crewPlaceholder)+'</option>'+crews.map(c=>
-    `<option value="${esc(c.crew_id)}">${esc(c.name)} · ${esc(c.outlet||'Outlet tidak diketahui')} · ${esc(c.position)}</option>`
+    `<option value="${esc(c.crew_id)}">${esc(c.name)} · ${esc(c.outlet||'Outlet tidak diketahui')}</option>`
   ).join('');
   crewSelect.disabled=!!state.roleRequestCrewError || crews.length===0;
   if(crews.some(c=>c.crew_id===oldCrew)) crewSelect.value=oldCrew;
@@ -2479,6 +2479,10 @@ function renderRoleChangeRequests(){
   const isReviewer=canApproveRoleRequests();
   const eligible=canSubmitRoleRequest();
   if(formCard) formCard.hidden=!eligible;
+  const pageTitle=$('roleRequestPageTitle');
+  const formTitle=$('roleRequestFormTitle');
+  if(pageTitle) pageTitle.textContent=currentRole==='HEADBAR'?'Pengajuan Jabatan Crew':'Pengajuan & Approval Jabatan Crew';
+  if(formTitle) formTitle.textContent=currentRole==='HEADBAR'?'Ajukan Kenaikan Jabatan':'Ajukan Perubahan Jabatan';
   if(intro){
     intro.textContent=isReviewer
       ? 'GM, OM, dan HR dapat menyetujui atau menolak. SPV Area, OM, HR, dan Headbar dapat mengajukan sesuai batas kewenangan.'
@@ -2633,8 +2637,12 @@ function updateRoleRequestTypeFields(){
   }
   const intro=$('roleRequestIntro');
   if(intro){
-    const copy={promotion:'Pengajuan kenaikan jabatan.',demotion:'Pengajuan penurunan jabatan.',rolling:'Penempatan sementara ke outlet lain; crew dijadwalkan kembali ke outlet asal pada tanggal selesai.',mutation:'Perpindahan permanen ke outlet tujuan.'};
-    intro.textContent=copy[type]+' Persetujuan dilakukan oleh GM, OM, atau HR.';
+    if(currentRole==='HEADBAR'){
+      intro.textContent='Headbar hanya dapat mengajukan kenaikan crew Part time menjadi Fulltime di outlet tanggung jawabnya. Persetujuan dilakukan oleh GM, OM, atau HR.';
+    }else{
+      const copy={promotion:'Pengajuan kenaikan jabatan.',demotion:'Pengajuan penurunan jabatan.',rolling:'Penempatan sementara ke outlet lain; crew dijadwalkan kembali ke outlet asal pada tanggal selesai.',mutation:'Perpindahan permanen ke outlet tujuan.'};
+      intro.textContent=copy[type]+' Persetujuan dilakukan oleh GM, OM, atau HR.';
+    }
   }
 }
 $('roleRequestType')?.addEventListener('change',updateRoleRequestTypeFields);
