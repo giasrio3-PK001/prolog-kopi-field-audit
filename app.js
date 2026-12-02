@@ -26,6 +26,8 @@ const state = {
   roleRequestCrews: [],
   roleRequestCrewError: '',
   roleRequestCrewSource: '',
+  crewEvaluationCases: [],
+  crewEvaluationError: '',
   lastSync: null,
   selectedSop: seed.sops?.[0]?.code || null
 };
@@ -2194,6 +2196,11 @@ async function loadCrewKpi(){
     if(error)throw error;
     crewKpiRows=Array.isArray(data)?data:[];
     crewKpiLoadError='';
+    if(['GM','OM','HR','SPV_AREA'].includes(currentRole)){
+      const syncResult=await db.rpc('sync_crew_evaluation_cases');
+      if(syncResult.error) throw syncResult.error;
+      await loadCrewEvaluationCases();
+    }
   }catch(err){
     crewKpiRows=[];
     crewKpiLoadError=err?.message||'Gagal membaca view crew_kpi_90d.';
@@ -2242,6 +2249,49 @@ function renderCrewKpi(){
 }
 // ================= END 90-DAY CREW POSITION EVALUATION =================
 
+async function loadCrewEvaluationCases(){
+  if(!db||!onlineMode)return;
+  try{
+    const {data,error}=await db.from('crew_evaluation_cases').select('*,crew_evaluation_investigations(*),crew_evaluation_reviews(*)').order('detected_at',{ascending:false}).limit(200);
+    if(error)throw error;
+    state.crewEvaluationCases=data||[];
+    state.crewEvaluationError='';
+  }catch(err){state.crewEvaluationCases=[];state.crewEvaluationError=err?.message||'Gagal memuat kasus evaluasi';}
+  renderCrewEvaluationCases();
+}
+function renderCrewEvaluationCases(){
+  const host=$('crewEvaluationCaseList');if(!host)return;
+  if(state.crewEvaluationError){host.innerHTML='<div class="empty">Kasus evaluasi belum dapat dimuat: '+esc(state.crewEvaluationError)+'</div>';return;}
+  const canInvestigate=currentRole==='SPV_AREA';
+  const canReview=['GM','OM','HR'].includes(currentRole);
+  const labels={PENDING_INVESTIGATION:'Menunggu investigasi SPV',INVESTIGATION_PROCESS:'Investigasi berjalan',INVESTIGATION_SUBMITTED:'Laporan SPV terkirim',MANAGEMENT_REVIEW:'Review manajemen',NEED_REVISION:'Perlu revisi investigasi',APPROVED:'Disetujui manajemen',REJECTED:'Ditolak',EXECUTED:'Perubahan dieksekusi',CANCELLED:'Dibatalkan'};
+  host.innerHTML=(state.crewEvaluationCases||[]).map(row=>{
+    const inv=Array.isArray(row.crew_evaluation_investigations)?row.crew_evaluation_investigations[0]:null;
+    const reviews=Array.isArray(row.crew_evaluation_reviews)?row.crew_evaluation_reviews:[];
+    const type=row.case_type==='promotion'?'KANDIDAT PROMOSI':'REVIEW DEMOSI';
+    const investigationForm=canInvestigate&&['PENDING_INVESTIGATION','INVESTIGATION_PROCESS','NEED_REVISION'].includes(row.status)?'<details class="evaluation-investigation"><summary>Isi laporan investigasi lapangan</summary><form data-eval-investigation="'+esc(row.id)+'" class="master-fields"><label class="full">Kondisi outlet<textarea name="outlet_condition" required></textarea></label><label class="full">Performa aktual crew<textarea name="crew_performance" required></textarea></label><label class="full">Pemahaman dan penerapan SOP<textarea name="sop_understanding" required></textarea></label><label class="full">Riwayat coaching<textarea name="coaching_history"></textarea></label><label class="full">Analisis akar masalah<textarea name="root_cause" required></textarea></label><label>Rekomendasi SPV<select name="recommended_action" required><option value="PROMOTION">Promosi</option><option value="DEMOTION">Demosi</option><option value="MONITOR">Monitor</option><option value="NO_CHANGE">Tidak ada perubahan</option><option value="FURTHER_COACHING">Coaching lanjutan</option></select></label><label>Jabatan yang direkomendasikan<select name="recommended_position"><option value="">Tidak ada / belum ditentukan</option><option value="outlet_leader">Outlet Leader</option><option value="headbar">Headbar</option><option value="assistant_head_bar">Assistant Head Bar</option><option value="full_time">Fulltime</option><option value="part_time">Part time</option></select></label><label class="full">Bukti / URL evidence<textarea name="evidence_urls" placeholder="Masukkan URL bukti, satu URL per baris"></textarea></label><label class="full">Catatan laporan<textarea name="report_notes"></textarea></label><button class="primary-btn" type="submit">Kirim laporan investigasi</button></form></details>':'';
+    const managerActions=canReview&&['INVESTIGATION_SUBMITTED','MANAGEMENT_REVIEW','NEED_REVISION'].includes(row.status)?'<div class="role-request-actions"><button class="ghost-btn small-btn" data-eval-review="REVIEWED" data-case-id="'+esc(row.id)+'">Tandai sudah direview</button><button class="ghost-btn small-btn" data-eval-review="REQUEST_REVISION" data-case-id="'+esc(row.id)+'">Minta revisi</button><button class="primary-btn small-btn" data-eval-review="APPROVED" data-case-id="'+esc(row.id)+'">Setujui rekomendasi</button><button class="danger-btn small-btn" data-eval-review="REJECTED" data-case-id="'+esc(row.id)+'">Tolak</button></div>':'';
+    return '<article class="crew-performance-card"><div class="crew-performance-card-head"><div class="crew-performance-identity"><strong>'+esc(row.crew_name)+'</strong><span class="master-id">'+esc(row.crew_id)+'</span><div class="row-sub">'+esc(row.outlet||'-')+' · '+esc(row.current_position||'-')+'</div></div><div class="crew-performance-score"><strong>'+Number(row.avg_score).toFixed(2)+'</strong><small>KPI / 5</small></div></div><div class="crew-performance-metrics"><span class="mini">'+type+'</span><span class="mini">'+row.audit_session_count+'/5 sesi minimum</span><span class="mini">'+row.indicator_count+' indikator</span><span class="mini">'+esc(row.last_audit_date||'-')+'</span></div>'+statusBadge(labels[row.status]||row.status)+(inv?'<div class="performance-no-data">Investigasi: '+esc(inv.recommended_action)+' · '+esc(inv.investigated_by_email||'SPV Area')+'</div>':'')+(reviews.length?'<div class="performance-no-data">Aktivitas review: '+reviews.length+' · terakhir '+esc(reviews[reviews.length-1].reviewer_email||'Manajemen')+'</div>':'')+investigationForm+managerActions+'</article>';
+  }).join('')||'<div class="empty">Belum ada kasus evaluasi KPI yang perlu ditindaklanjuti.</div>';
+}
+$('crewEvaluationCaseList')?.addEventListener('submit',async e=>{
+  const form=e.target.closest('[data-eval-investigation]');if(!form)return;e.preventDefault();
+  const v=Object.fromEntries(new FormData(form).entries());
+  const urls=String(v.evidence_urls||'').split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+  try{
+    const {error}=await db.rpc('submit_crew_evaluation_investigation',{p_case_id:form.dataset.evalInvestigation,p_outlet_condition:v.outlet_condition,p_crew_performance:v.crew_performance,p_sop_understanding:v.sop_understanding,p_coaching_history:v.coaching_history||null,p_root_cause:v.root_cause,p_evidence_urls:urls,p_recommended_action:v.recommended_action,p_recommended_position:v.recommended_position||null,p_report_notes:v.report_notes||null});
+    if(error)throw error;showToast('Laporan investigasi berhasil dikirim.');await loadCrewEvaluationCases();
+  }catch(err){showToast('Gagal mengirim investigasi: '+(err?.message||'error'));}
+});
+$('crewEvaluationCaseList')?.addEventListener('click',async e=>{
+  const btn=e.target.closest('[data-eval-review]');if(!btn)return;
+  const notes=prompt('Catatan review (wajib untuk revisi/penolakan):','');if(notes===null)return;
+  if(['REQUEST_REVISION','REJECTED'].includes(btn.dataset.evalReview)&&!notes.trim()){showToast('Catatan wajib diisi.');return;}
+  try{
+    const {error}=await db.rpc('review_crew_evaluation_case',{p_case_id:btn.dataset.caseId,p_action:btn.dataset.evalReview,p_notes:notes||null});
+    if(error)throw error;showToast('Review berhasil disimpan.');await loadCrewEvaluationCases();
+  }catch(err){showToast('Gagal menyimpan review: '+(err?.message||'error'));}
+});
 function renderCrewPerformance(){
   const list=$('crewPerformanceList');
   if(!list)return;
