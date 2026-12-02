@@ -2431,6 +2431,7 @@ function renderRoleRequestFormOptions(){
   crewSelect.disabled=!!state.roleRequestCrewError || crews.length===0;
   if(crews.some(c=>c.crew_id===oldCrew)) crewSelect.value=oldCrew;
 
+  const type=$('roleRequestType')?.value || 'promotion';
   const choices=currentRole==='HEADBAR'
     ? [{value:'full_time',label:'Fulltime (Part time → Fulltime)'}]
     : [
@@ -2496,6 +2497,9 @@ function renderRoleChangeRequests(){
     const subject=esc(req.subject_crew_name || req.subject_crew_id || 'Crew tidak diketahui');
     const from=roleLabel(req.current_position || '-');
     const to=roleLabel(req.requested_role);
+    const typeLabel={promotion:'PROMOSI',demotion:'DEMOSI',rolling:'ROLLING',mutation:'MUTASI',position_change:'PERUBAHAN JABATAN'}[req.request_type] || 'PENGAJUAN';
+    const movement=req.request_type==='rolling'||req.request_type==='mutation';
+    const movementLine=movement?' · '+esc(req.origin_outlet||req.subject_outlet||'-')+' → '+esc(req.destination_outlet||'-')+(req.effective_start_date?' · Mulai '+esc(req.effective_start_date):'')+(req.effective_end_date?' · Selesai '+esc(req.effective_end_date):''):'';
     const created=req.created_at ? new Date(req.created_at).toLocaleString('id-ID') : '-';
     const outlet=req.subject_outlet ? ' · '+esc(req.subject_outlet) : '';
     const reviewActions=isReviewer && pending && req.subject_crew_id && req.user_id!==currentUserId
@@ -2572,50 +2576,80 @@ function switchTab(tab){
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
 document.querySelectorAll('.master-view-btn').forEach(b=>b.addEventListener('click',()=>setMasterView(b.dataset.masterView)));
 
+function updateRoleRequestTypeFields(){
+  const type=$('roleRequestType')?.value || 'promotion';
+  const movement=['rolling','mutation'].includes(type);
+  const destinationWrap=$('roleRequestDestinationWrap');
+  const endWrap=$('roleRequestEndWrap');
+  const roleSelect=$('roleRequestRole');
+  const crew=roleRequestCrewRows().find(c=>c.crew_id===($('roleRequestCrew')?.value||''));
+  if(destinationWrap) destinationWrap.hidden=!movement;
+  if(endWrap) endWrap.hidden=type!=='rolling';
+  if(roleSelect){
+    if(movement && crew){
+      const key=positionKey(crew.position);
+      const map={outletleader:'outlet_leader',headbar:'headbar',assistantheadbar:'assistant_head_bar',fulltime:'full_time',parttime:'part_time'};
+      roleSelect.value=map[key] || '';
+      roleSelect.disabled=true;
+    }else{
+      roleSelect.disabled=false;
+    }
+  }
+  const intro=$('roleRequestIntro');
+  if(intro){
+    const copy={promotion:'Pengajuan kenaikan jabatan.',demotion:'Pengajuan penurunan jabatan.',rolling:'Penempatan sementara ke outlet lain; crew dijadwalkan kembali ke outlet asal pada tanggal selesai.',mutation:'Perpindahan permanen ke outlet tujuan.'};
+    intro.textContent=copy[type]+' Persetujuan dilakukan oleh GM, OM, atau HR.';
+  }
+}
+$('roleRequestType')?.addEventListener('change',updateRoleRequestTypeFields);
+$('roleRequestCrew')?.addEventListener('change',updateRoleRequestTypeFields);
 $('roleRequestForm')?.addEventListener('submit',async e=>{
   e.preventDefault();
   if(!db || !onlineMode || !currentUserId){showToast('Login dan koneksi Supabase diperlukan.');return;}
   if(!canSubmitRoleRequest() || currentRole==='GM'){showToast('Role akun ini tidak dapat mengajukan.');return;}
+  const requestType=$('roleRequestType')?.value || 'promotion';
   const requestedRole=norm($('roleRequestRole')?.value);
   const subjectCrewId=$('roleRequestCrew')?.value || '';
   const subjectCrew=roleRequestCrewRows().find(c=>c.crew_id===subjectCrewId);
+  const destinationOutlet=$('roleRequestDestination')?.value || null;
+  const startDate=$('roleRequestStartDate')?.value || today();
+  const endDate=$('roleRequestEndDate')?.value || null;
   const notes=$('roleRequestNotes')?.value.trim() || null;
   const choices=currentRole==='HEADBAR'?['full_time']:['outlet_leader','headbar','assistant_head_bar','full_time','part_time'];
-  if(!choices.includes(requestedRole)){showToast('Pilih jabatan tujuan yang sesuai kewenangan.');return;}
   if(!subjectCrew){showToast('Pilih crew yang akan diajukan.');return;}
-  if(currentRole==='HEADBAR'){
-    const permittedOutlets=new Set(Array.from(currentUserOutletNames).map(norm));
-    if(positionKey(subjectCrew.position)!=='parttime' || !permittedOutlets.has(norm(subjectCrew.outlet))){
-      showToast('Headbar hanya dapat mengajukan crew Part time di outlet tanggung jawabnya menjadi Full-time.');return;
-    }
+  if(currentRole==='HEADBAR' && (requestType!=='promotion' || requestedRole!=='full_time' || positionKey(subjectCrew.position)!=='parttime')){
+    showToast('Headbar hanya dapat mengajukan promosi Part time menjadi Fulltime.');return;
   }
-  const targetPositionLabel={outlet_leader:'Outlet Leader',headbar:'Headbar',assistant_head_bar:'Assistant Head Bar',full_time:'Fulltime',part_time:'Part time'}[requestedRole];
-  if(positionKey(subjectCrew.position)===positionKey(targetPositionLabel)){
+  if(['promotion','demotion'].includes(requestType) && !choices.includes(requestedRole)){showToast('Pilih jabatan tujuan.');return;}
+  if(['rolling','mutation'].includes(requestType)){
+    if(!destinationOutlet){showToast('Pilih outlet tujuan.');return;}
+    if(norm(destinationOutlet)===norm(subjectCrew.outlet)){showToast('Outlet tujuan harus berbeda dari outlet asal.');return;}
+    if(!startDate){showToast('Tanggal efektif wajib diisi.');return;}
+    if(requestType==='rolling' && (!endDate || endDate<=startDate)){showToast('Tanggal selesai rolling harus setelah tanggal mulai.');return;}
+  }
+  if(['promotion','demotion'].includes(requestType) && positionKey(subjectCrew.position)===positionKey(roleLabel(requestedRole))){
     showToast('Jabatan crew sudah sesuai dengan tujuan pengajuan.');return;
   }
   if(state.roleChangeRequests.some(r=>norm(r.status)==='pending' && String(r.subject_crew_id)===subjectCrewId)){
     showToast('Crew ini masih memiliki pengajuan yang menunggu keputusan.');return;
   }
-  const btn=$('roleRequestSubmitBtn');
-  if(btn){btn.disabled=true;btn.textContent='Mengirim...';}
+  const btn=$('roleRequestSubmitBtn'); if(btn){btn.disabled=true;btn.textContent='Mengirim...';}
   try{
     const {error}=await db.from('role_change_requests').insert({
-      user_id:currentUserId,
-      requested_by:currentUserId,
-      subject_crew_id:subjectCrewId,
-      requested_role:requestedRole,
-      status:'pending',
-      notes
+      user_id:currentUserId,requested_by:currentUserId,subject_crew_id:subjectCrewId,
+      request_type:requestType,requested_role:requestedRole,
+      destination_outlet:['rolling','mutation'].includes(requestType)?destinationOutlet:subjectCrew.outlet,
+      effective_start_date:startDate,
+      effective_end_date:requestType==='rolling'?endDate:null,
+      status:'pending',notes
     });
     if(error) throw error;
     $('roleRequestForm').reset();
-    await loadRoleChangeRequests();
-    showToast('Pengajuan jabatan berhasil dikirim untuk ditinjau HR, OM, atau GM.');
-  }catch(err){
-    showToast('Gagal mengirim pengajuan: '+(err?.message || 'error'));
-  }finally{
-    if(btn){btn.disabled=false;btn.textContent='Kirim Pengajuan';}
-  }
+    if($('roleRequestType')) $('roleRequestType').value='promotion';
+    await loadRoleChangeRequests(); await loadRoleRequestCrews(); updateRoleRequestTypeFields();
+    showToast('Pengajuan berhasil dikirim untuk ditinjau GM, OM, atau HR.');
+  }catch(err){showToast('Gagal mengirim pengajuan: '+(err?.message||'error'));}
+  finally{if(btn){btn.disabled=false;btn.textContent='Kirim Pengajuan';}}
 });
 $('refreshRoleRequestsBtn')?.addEventListener('click',async()=>{
   await loadRoleRequestCrews();
