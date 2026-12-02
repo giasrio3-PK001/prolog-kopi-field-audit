@@ -234,6 +234,17 @@
         <p class="performance-method-note">Nilai 4–5 dihitung sebagai indikator baik. Nilai 1–3 masuk prioritas coaching, mengikuti standar status penilaian aplikasi.</p>
         <div id="crewPerformanceList" class="crew-performance-list data-table"></div>
       </div>
+      <section class="card section-gap" id="crewKpiEvaluation">
+        <div class="card-head"><div><div class="section-kicker">90-DAY PEOPLE REVIEW</div><h2>Evaluasi Jabatan</h2></div><button class="ghost-btn" id="refreshCrewKpiBtn" type="button">Refresh KPI</button></div>
+        <p class="performance-method-note">Evaluasi memakai rata-rata penilaian indikator dalam 90 hari dan minimal 5 sesi audit. Hasil hanya rekomendasi; perubahan jabatan tetap memerlukan keputusan manusia.</p>
+        <div id="crewKpiSummary" class="kpi-grid"></div>
+        <div class="performance-filters">
+          <label>Rekomendasi<select id="crewKpiRecommendationFilter"><option value="ALL">Semua rekomendasi</option><option value="PROMOTION_CANDIDATE">Kandidat promosi</option><option value="REVIEW_DOWNWARD">Perlu review penurunan</option><option value="MONITOR">Monitor</option><option value="INSUFFICIENT_DATA">Data belum cukup</option></select></label>
+          <label>Cari crew<input id="crewKpiSearch" type="search" placeholder="Nama atau ID crew"></label>
+        </div>
+        <div id="crewKpiStatus" class="save-note">Memuat KPI 90 hari…</div>
+        <div id="crewKpiList" class="data-table"></div>
+      </section>
       <div id="crewPerformanceDetail" class="card section-gap">
         <div class="empty">Pilih crew untuk melihat analisis seluruh SOP dan indikator.</div>
       </div>
