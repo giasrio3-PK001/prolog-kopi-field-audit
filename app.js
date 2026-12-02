@@ -934,8 +934,16 @@ async function uploadEvidence(dataUrl){
   const maxUploadBytes=5*1024*1024;
   if(blob.size>maxUploadBytes) throw new Error('Foto hasil kompresi melebihi batas 5 MB.');
   const fileName=`evidence/${currentUserId}/${Date.now()}-${crypto.randomUUID()}.jpg`;
-  const {error}=await db.storage.from('audit-evidence').upload(fileName,blob,{contentType:'image/jpeg',upsert:false});
-  if(error) throw error;
+  try{
+    const {error}=await db.storage.from('audit-evidence').upload(fileName,blob,{contentType:'image/jpeg',upsert:false});
+    if(error) throw error;
+  }catch(err){
+    // The upload may have reached Storage even if its response was lost.
+    // This cleanup is safe only before the audit RPC; the DB policy rejects
+    // deletion once the object is referenced by any audit row.
+    await cleanupUploadedEvidence([fileName]);
+    throw err;
+  }
   // File berada di folder milik uploader; setelah terhubung ke audits,
   // Storage policy melarang penghapusan melalui klien.
   return fileName;
