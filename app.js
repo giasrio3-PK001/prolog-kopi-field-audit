@@ -2267,6 +2267,8 @@ async function loadCrewEvaluationCases(){
 }
 function renderCrewEvaluationCases(){
   const host=$('crewEvaluationCaseList');if(!host)return;
+  const panel=$('crewEvaluationWorkflow');
+  if(panel)panel.hidden=!['GM','OM','HR','SPV_AREA'].includes(currentRole);
   if(state.crewEvaluationError){host.innerHTML='<div class="empty">Kasus evaluasi belum dapat dimuat: '+esc(state.crewEvaluationError)+'</div>';return;}
   const canInvestigate=currentRole==='SPV_AREA';
   const canReview=['GM','OM','HR'].includes(currentRole);
