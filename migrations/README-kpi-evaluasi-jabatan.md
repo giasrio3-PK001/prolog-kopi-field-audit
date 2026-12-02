@@ -22,12 +22,15 @@
 
 ## Data integrity
 - KPI uses stable text `crew_id` linkage, not display name.
+- A non-empty `audit_group_id` identifies one session per crew; indicator rows in the same group count as one session.
+- Legacy rows without `audit_group_id` are conservatively grouped by `crew_id + audit_date + outlet + auditor`. This can merge separate same-day sessions by the same auditor at the same outlet; legacy data cannot reliably disambiguate them.
 - KPI average score is calculated across indicator rows; the minimum-data threshold is calculated from sessions.
 - Legacy session grouping can overcount or undercount if one real session spans different dates/outlets/auditors, or separate sessions share the same grouping fields.
 - Legacy backfill only attaches records where normalized name uniquely matches exactly one master crew.
 - Ambiguous and unmatched audit history remains unlinked for review.
 - Do not link audit records based on outlet alone or fuzzy name matching without human review.
 - KPI uses one current active assignment for the displayed current outlet; historical audit outlet is retained on each audit row.
+- Average score is calculated across indicator ratings; the minimum-sample gate uses distinct inferred/explicit audit sessions.
 
 ## Rollout order
 1. Run the read-only crew mapping review SQL and review its results.
