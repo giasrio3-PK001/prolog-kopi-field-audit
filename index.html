@@ -368,6 +368,19 @@
         <h3>Ajukan Perubahan Jabatan</h3>
         <form id="roleRequestForm">
           <div class="master-fields">
+            <label class="full">Jenis Pengajuan
+              <select id="roleRequestType" required>
+                <option value="promotion">Promosi Jabatan</option>
+                <option value="demotion">Demosi Jabatan</option>
+                <option value="rolling">Rolling Sementara</option>
+                <option value="mutation">Mutasi Permanen</option>
+              </select>
+            </label>
+            <label class="full" id="roleRequestDestinationWrap" hidden>Outlet Tujuan
+              <select id="roleRequestDestination"><option value="">Pilih outlet tujuan</option></select>
+            </label>
+            <label id="roleRequestStartWrap">Tanggal Efektif<input id="roleRequestStartDate" type="date"></label>
+            <label id="roleRequestEndWrap" hidden>Tanggal Selesai Rolling<input id="roleRequestEndDate" type="date"></label>
             <label class="full">Crew yang Diajukan
               <select id="roleRequestCrew" required>
                 <option value="">Memuat daftar crew aktif...</option>
