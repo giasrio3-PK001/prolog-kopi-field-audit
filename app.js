@@ -2324,6 +2324,7 @@ $('crewEvaluationCaseList')?.addEventListener('change',async e=>{
   if(e.target.name==='investigation_photos'){
     const host=form.querySelector('[data-investigation-preview]');if(!host)return;
     const files=Array.from(e.target.files||[]);
+    if(files.length>5){e.target.value='';host.innerHTML='';showToast('Maksimal 5 foto untuk satu laporan investigasi.');return;}
     host.innerHTML=files.map((file,index)=>'<div class="evidence-thumb"><img alt="Preview foto investigasi '+(index+1)+'" src="'+URL.createObjectURL(file)+'"><span>'+esc(file.name)+'</span></div>').join('');
   }
 });
@@ -2333,6 +2334,7 @@ $('crewEvaluationCaseList')?.addEventListener('submit',async e=>{
   const urls=String(v.evidence_urls||'').split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
   const photoInput=form.querySelector('[name="investigation_photos"]');
   const files=Array.from(photoInput?.files||[]);
+  if(files.length>5){showToast('Maksimal 5 foto untuk satu laporan investigasi.');return;}
   const action=v.recommended_action;
   if(!action){showToast('Pilih rekomendasi SPV terlebih dahulu.');return;}
   if(['PROMOTION','DEMOTION'].includes(action)&&!v.recommended_position){showToast('Pilih jabatan tujuan untuk rekomendasi promosi/demosi.');return;}
