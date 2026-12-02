@@ -2331,8 +2331,8 @@ function canSubmitRoleRequest(){
   return ['OM','HR','SPV_AREA','HEADBAR','OM_HR_SPV'].includes(currentRole);
 }
 function canApproveRoleRequests(){
-  // Final governance rule: only GM may approve or reject role-change requests.
-  return currentRole === 'GM';
+  // Role-change approvals are permitted for GM, OM, and HR.
+  return ['GM','OM','HR'].includes(currentRole);
 }
 function roleRequestCrewRows(){
   return (state.roleRequestCrews || []).map(c=>({
