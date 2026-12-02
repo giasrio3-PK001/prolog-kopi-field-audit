@@ -1530,35 +1530,82 @@ async function showAuditDetail(a){
   document.addEventListener('keydown',onKey);
 }
 
-function renderAuditHistory(){
-  const rows=state.audits.slice(0,40);
 
-  $('auditHistory').innerHTML=rows.map(a=>`
-    <div class="row-card" data-audit-id="${esc(a.id)}"
-      style="cursor:pointer">
-      <div class="row-main">
-        <div>
-          <div class="row-title">${esc(a.outlet)} · ${esc(a.crew)}</div>
-          <div class="row-sub">${esc(a.sop_code)} · ${esc(a.finding||a.indicator||'')}</div>
-        </div>
-        ${scoreBadge(a.score)}
-      </div>
-
-      <div class="mini-metrics">
-        <span class="mini">${esc(a.audit_date||'—')}</span>
-        <span class="mini">${esc(a.status||'—')}</span>
-        <span class="mini">Risk ${esc(a.risk_level||'—')}</span>
-        <span class="mini">Lihat Detail ↗</span>
-      </div>
+async function showAuditSessionDetail(rows){
+  rows=Array.isArray(rows)?rows.filter(Boolean):[rows].filter(Boolean);
+  if(!rows.length)return;
+  const first=rows[0];
+  const blocks=await Promise.all(rows.map(async(a,i)=>{
+    const paths=Array.isArray(a.evidence_urls)&&a.evidence_urls.length?a.evidence_urls.filter(x=>typeof x==='string'&&x.trim()):(a.evidence_url?[a.evidence_url]:[]);
+    const urls=(await Promise.all(paths.map(evidenceDisplayUrl))).filter(Boolean);
+    const photos=urls.length?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${urls.map((u,j)=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer"><img src="${esc(u)}" alt="Bukti ${i+1}-${j+1}" loading="lazy" style="width:112px;height:100px;object-fit:cover;border-radius:9px;border:1px solid #eaecf0"></a>`).join('')}</div>`:paths.length?'<div style="color:#93370d;font-size:12px;margin-top:8px">Foto tercatat tetapi tidak bisa diakses.</div>':'';
+    const fields=[
+      ['Nilai',a.score],['Status',a.status],['Risk',a.risk_level],['Diagnosis',a.diagnosis],
+      ['Tipe Diagnosis',a.diagnosis_type],['Rekomendasi',a.recommendation],['Temuan',a.finding],
+      ['Root Cause',a.root_cause],['Detail Root Cause',a.root_cause_detail],
+      ['Recurring Issue',a.recurring_issue?'Ya':'Tidak'],['Early Warning',a.early_warning],
+      ['Action / Coaching',a.action],['PIC Action',a.pic_action],['Due Date',a.due_date],
+      ['Follow-up',a.follow_up],['Priority',a.priority],['Review Status',a.review_status]
+    ].filter(([k,v])=>v!==null&&v!==undefined&&String(v).trim()!=='')
+     .map(([k,v])=>`<div style="background:#f8fafc;border:1px solid #eaecf0;border-radius:9px;padding:9px;min-width:0"><div style="font-size:10px;color:#667085;font-weight:800;margin-bottom:4px">${esc(k)}</div><div style="font-size:12px;color:#101828;white-space:pre-wrap;overflow-wrap:anywhere">${esc(v)}</div></div>`).join('');
+    return `<section style="border:1px solid #e4e7ec;border-radius:12px;padding:13px;margin-top:12px">
+      <div style="font-size:10px;color:#98734f;font-weight:800">INDIKATOR ${i+1} · ${esc(a.sop_code||'—')}</div>
+      <div style="font-size:14px;font-weight:800;margin:4px 0 9px">${esc(a.indicator||'Indikator tidak tersedia')}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:7px">${fields}</div>${photos}
+    </section>`;
+  }));
+  const modal=document.createElement('div');
+  modal.id='auditSessionDetailModal';
+  modal.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.68);display:flex;align-items:center;justify-content:center;padding:10px;overflow:auto';
+  modal.innerHTML=`<div style="background:#fff;color:#101828;width:100%;max-width:820px;max-height:94vh;overflow:auto;border-radius:16px;padding:16px;box-shadow:0 20px 60px rgba(0,0,0,.25)">
+    <div style="position:sticky;top:-1px;background:rgba(255,255,255,.97);display:flex;align-items:center;justify-content:space-between;padding:5px 0 12px;border-bottom:1px solid #eaecf0">
+      <div><div style="font-size:10px;color:#98734f;font-weight:800;letter-spacing:1px">PROLOG KOPI · FIELD AUDIT</div><h2 style="font-size:19px;margin:4px 0 0">Detail Sesi Audit</h2></div>
+      <button type="button" data-close-session style="border:0;background:#111827;color:#fff;padding:10px 13px;border-radius:9px;font-weight:800">Tutup ✕</button>
     </div>
-  `).join('')||'<div class="empty">Belum ada audit.</div>';
+    <div style="font-size:16px;font-weight:850;margin-top:14px">${esc(first.outlet||'—')} · ${esc(first.crew||'—')}</div>
+    <div style="font-size:12px;color:#667085;margin-top:4px">${esc(first.sop_code||'—')} · ${rows.length} indikator</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:7px;margin-top:12px">
+      ${[['Tanggal',first.audit_date],['Jam',first.audit_time],['Jabatan',first.position],['Shift',first.shift],['Auditor',first.auditor]].filter(([k,v])=>v!==null&&v!==undefined&&String(v).trim()!=='').map(([k,v])=>`<div style="background:#f8fafc;border:1px solid #eaecf0;border-radius:9px;padding:9px"><div style="font-size:10px;color:#667085;font-weight:800">${k}</div><div style="font-size:12px;font-weight:650;margin-top:4px">${esc(v)}</div></div>`).join('')}
+    </div>
+    <h3 style="font-size:13px;color:#694d35;margin:18px 0 8px">RINCIAN SETIAP INDIKATOR</h3>${blocks.join('')}
+    <div style="border-top:1px solid #eaecf0;margin-top:18px;padding-top:12px;font-size:10px;color:#667085;text-align:center">PROLOG KOPI · FIELD AUDIT OPERATIONAL CONTROL</div>
+  </div>`;
+  document.body.appendChild(modal);
+  const close=()=>{document.removeEventListener('keydown',onKey);modal.remove();};
+  const onKey=e=>{if(e.key==='Escape')close();};
+  modal.addEventListener('click',e=>{if(e.target===modal||e.target.closest('[data-close-session]'))close();});
+  document.addEventListener('keydown',onKey);
+}
 
-  $('auditHistory').querySelectorAll('[data-audit-id]').forEach(el=>{
-    el.addEventListener('click',()=>{
-      const a=state.audits.find(x=>String(x.id)===String(el.dataset.auditId));
-      if(a) showAuditDetail(a);
-    });
+function renderAuditHistory(){
+  const map=new Map();
+  state.audits.forEach((a,i)=>{
+    const id=String(a.audit_group_id||'').trim();
+    const key=id?`group:${id}`:`legacy:${a.id??i}`;
+    if(!map.has(key))map.set(key,{key,rows:[],legacy:!id});
+    map.get(key).rows.push(a);
   });
+  const sessions=[...map.values()].map(s=>{
+    const first=s.rows[0];
+    const scores=s.rows.map(a=>a.score).filter(v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))).map(Number);
+    const average=scores.length?scores.reduce((x,y)=>x+y,0)/scores.length:null;
+    const risks=s.rows.map(a=>String(a.risk_level||'').toUpperCase());
+    const risk=risks.includes('HIGH')?'HIGH':risks.includes('MEDIUM')?'MEDIUM':risks.includes('LOW')?'LOW':'—';
+    const timestamp=Date.parse(`${first.audit_date||'1970-01-01'}T${first.audit_time||'00:00:00'}`)||Date.parse(first.created_at||'')||0;
+    return {...s,first,average,risk,timestamp};
+  }).sort((a,b)=>b.timestamp-a.timestamp).slice(0,40);
+  $('auditHistory').innerHTML=sessions.map(s=>{
+    const a=s.first,n=s.rows.length;
+    return `<div class="row-card" data-audit-session="${esc(s.key)}" style="cursor:pointer">
+      <div class="row-main"><div><div class="row-title">${esc(a.outlet||'—')} · ${esc(a.crew||'—')}</div><div class="row-sub">${esc(a.sop_code||'—')} · ${n} indikator${s.legacy?' · Data lama':''}</div></div>
+      ${s.average===null?'<span class="mini">Nilai —</span>':scoreBadge(s.average)}</div>
+      <div class="mini-metrics"><span class="mini">${esc(a.audit_date||'—')}</span><span class="mini">${esc(a.audit_time||'Jam tidak tercatat')}</span><span class="mini">Risk ${esc(s.risk)}</span><span class="mini">Lihat ${n} indikator ↗</span></div>
+    </div>`;
+  }).join('')||'<div class="empty">Belum ada audit.</div>';
+  $('auditHistory').querySelectorAll('[data-audit-session]').forEach(el=>el.addEventListener('click',()=>{
+    const session=sessions.find(s=>s.key===el.dataset.auditSession);
+    if(session)showAuditSessionDetail(session.rows);
+  }));
 }
 
 
