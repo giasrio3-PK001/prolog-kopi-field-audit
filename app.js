@@ -2074,7 +2074,7 @@ function openCrewPerformance(name){
 // ================= END CREW PERFORMANCE =================
 
 function roleLabel(role){
-  const labels={gm:'GM',om:'OM',hr:'HR',spv_area:'SPV Area',headbar:'Headbar',outlet_leader:'Outlet Leader',full_time:'Full-time',fulltime:'Full-time'};
+  const labels={gm:'GM',om:'OM',hr:'HR',spv_area:'SPV Area',headbar:'Headbar',outlet_leader:'Outlet Leader',assistant_head_bar:'Assistant Head Bar',full_time:'Fulltime',fulltime:'Fulltime',part_time:'Part time',parttime:'Part time'};
   const values=String(role || '').split(',').map(value=>value.trim()).filter(Boolean);
   return values.length ? values.map(value=>labels[norm(value)] || value).join(' / ') : '-';
 }
@@ -2177,12 +2177,13 @@ function renderRoleRequestFormOptions(){
   if(crews.some(c=>c.crew_id===oldCrew)) crewSelect.value=oldCrew;
 
   const choices=currentRole==='HEADBAR'
-    ? [{value:'full_time',label:'Full-time (Part time → Full-time)'}]
+    ? [{value:'full_time',label:'Fulltime (Part time → Fulltime)'}]
     : [
-        {value:'spv_area',label:'SPV Area'},
+        {value:'outlet_leader',label:'Outlet Leader'},
         {value:'headbar',label:'Headbar'},
-        {value:'outlet_leader',label:'Outlet-Leader'},
-        {value:'full_time',label:'Full-time'}
+        {value:'assistant_head_bar',label:'Assistant Head Bar'},
+        {value:'full_time',label:'Fulltime'},
+        {value:'part_time',label:'Part time'}
       ];
   const oldRole=roleSelect.value;
   roleSelect.innerHTML='<option value="">Pilih tujuan</option>'+choices.map(x=>`<option value="${x.value}">${x.label}</option>`).join('');
@@ -2324,7 +2325,7 @@ $('roleRequestForm')?.addEventListener('submit',async e=>{
   const subjectCrewId=$('roleRequestCrew')?.value || '';
   const subjectCrew=roleRequestCrewRows().find(c=>c.crew_id===subjectCrewId);
   const notes=$('roleRequestNotes')?.value.trim() || null;
-  const choices=currentRole==='HEADBAR'?['full_time']:['spv_area','headbar','outlet_leader','full_time'];
+  const choices=currentRole==='HEADBAR'?['full_time']:['outlet_leader','headbar','assistant_head_bar','full_time','part_time'];
   if(!choices.includes(requestedRole)){showToast('Pilih jabatan tujuan yang sesuai kewenangan.');return;}
   if(!subjectCrew){showToast('Pilih crew yang akan diajukan.');return;}
   if(currentRole==='HEADBAR'){
@@ -2333,7 +2334,8 @@ $('roleRequestForm')?.addEventListener('submit',async e=>{
       showToast('Headbar hanya dapat mengajukan crew Part time di outlet tanggung jawabnya menjadi Full-time.');return;
     }
   }
-  if(positionKey(subjectCrew.position)===positionKey(requestedRole==='full_time'?'Fulltime':requestedRole==='spv_area'?'SPV Area':requestedRole==='outlet_leader'?'Outlet Leader':'Headbar')){
+  const targetPositionLabel={outlet_leader:'Outlet Leader',headbar:'Headbar',assistant_head_bar:'Assistant Head Bar',full_time:'Fulltime',part_time:'Part time'}[requestedRole];
+  if(positionKey(subjectCrew.position)===positionKey(targetPositionLabel)){
     showToast('Jabatan crew sudah sesuai dengan tujuan pengajuan.');return;
   }
   if(state.roleChangeRequests.some(r=>norm(r.status)==='pending' && String(r.subject_crew_id)===subjectCrewId)){
