@@ -40,60 +40,33 @@ create index if not exists idx_audits_date
 
 create or replace view public.crew_kpi_90d
 with (security_invoker=true) as
-with audit_window as (
+with audit_base as (
   select
-    a.id,
-    a.crew_id,
-    a.audit_date,
-    a.audit_time,
-    a.outlet,
-    a.auditor,
-    a.audit_group_id,
-    a.score
+    a.*,
+    case
+      when nullif(trim(a.audit_group_id::text),'') is not null
+        then 'GROUP:' || a.crew_id || ':' || a.audit_group_id::text
+      else concat_ws('|',
+        'LEGACY',
+        a.crew_id,
+        a.audit_date::text,
+        coalesce(a.outlet,''),
+        coalesce(a.auditor,'')
+      )
+    end as session_key
   from public.audits a
   where a.audit_date between current_date-interval '90 days' and current_date
     and a.crew_id is not null
 ),
--- One non-null audit_group_id is one session for a crew.
-grouped_sessions as (
+crew_scores as (
   select
     crew_id,
-    audit_group_id::text as session_key
-  from audit_window
-  where audit_group_id is not null
-  group by crew_id,audit_group_id
-),
--- Legacy rows without group_id are provisionally grouped by crew/date/outlet/auditor.
--- This is an estimate, not a verified historical session identifier.
-legacy_sessions as (
-  select
-    crew_id,
-    concat_ws('|',
-      audit_date::text,
-      coalesce(outlet,''),
-      coalesce(auditor,'')
-    ) as session_key
-  from audit_window
-  where audit_group_id is null
-  group by crew_id,audit_date,outlet,auditor
-),
-session_counts as (
-  select crew_id,count(*) as session_count_90d
-  from (
-    select crew_id,session_key from grouped_sessions
-    union all
-    select crew_id,session_key from legacy_sessions
-  ) sessions
-  group by crew_id
-),
-indicator_scores as (
-  select
-    crew_id,
-    count(*) as indicator_count_90d,
+    count(*) as total_indicator_ratings_90d,
+    count(distinct session_key) as audit_session_count_90d,
     round(avg(score)::numeric,2) as avg_score_90d,
     min(audit_date) as first_audit_date_90d,
     max(audit_date) as last_audit_date_90d
-  from audit_window
+  from audit_base
   group by crew_id
 )
 select
@@ -102,15 +75,15 @@ select
   c.position as master_position,
   c.status as master_status,
   ca.outlet as current_outlet,
-  coalesce(s.session_count_90d,0) as session_count_90d,
-  coalesce(i.indicator_count_90d,0) as indicator_count_90d,
-  i.avg_score_90d,
-  i.first_audit_date_90d,
-  i.last_audit_date_90d,
+  coalesce(s.audit_session_count_90d,0) as audit_session_count_90d,
+  coalesce(s.total_indicator_ratings_90d,0) as total_indicator_ratings_90d,
+  s.avg_score_90d,
+  s.first_audit_date_90d,
+  s.last_audit_date_90d,
   case
-    when coalesce(s.session_count_90d,0)<5 then 'INSUFFICIENT_DATA'
-    when i.avg_score_90d<2.50 then 'REVIEW_DOWNWARD'
-    when i.avg_score_90d>3.70 then 'PROMOTION_CANDIDATE'
+    when coalesce(s.audit_session_count_90d,0)<5 then 'INSUFFICIENT_DATA'
+    when s.avg_score_90d<2.50 then 'REVIEW_DOWNWARD'
+    when s.avg_score_90d>3.70 then 'PROMOTION_CANDIDATE'
     else 'MONITOR'
   end as recommendation
 from public.crews c
@@ -121,8 +94,7 @@ left join lateral (
   order by ca.start_date desc
   limit 1
 ) ca on true
-left join session_counts s on s.crew_id=c.crew_id
-left join indicator_scores i on i.crew_id=c.crew_id;
+left join crew_scores s on s.crew_id=c.crew_id;
 
 create or replace view public.audit_crew_link_review
 with (security_invoker=true) as
