@@ -2197,9 +2197,15 @@ async function loadCrewKpi(){
     crewKpiRows=Array.isArray(data)?data:[];
     crewKpiLoadError='';
     if(['GM','OM','HR','SPV_AREA'].includes(currentRole)){
-      const syncResult=await db.rpc('sync_crew_evaluation_cases');
-      if(syncResult.error) throw syncResult.error;
-      await loadCrewEvaluationCases();
+      try{
+        const syncResult=await db.rpc('sync_crew_evaluation_cases');
+        if(syncResult.error) throw syncResult.error;
+        await loadCrewEvaluationCases();
+      }catch(caseErr){
+        state.crewEvaluationError=caseErr?.message||'Gagal sinkronisasi kasus evaluasi';
+        console.warn('Kasus KPI belum tersinkron:',state.crewEvaluationError);
+        renderCrewEvaluationCases();
+      }
     }
   }catch(err){
     crewKpiRows=[];
