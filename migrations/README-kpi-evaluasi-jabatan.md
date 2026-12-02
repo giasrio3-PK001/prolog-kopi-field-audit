@@ -49,3 +49,51 @@ The KPI and review views are security-invoker views. They depend on base-table R
 - SQL migration was adapted to the confirmed schema.
 - Migration has not been executed in production Supabase.
 - App changes remain on development branch until validation.
+
+## Audit-session V1 rollout — 2026-12-02
+
+The audit-session work is a separate schema change from the KPI rollout above.
+It must be validated in the Development Supabase project before any production release.
+
+### Files and required order
+
+1. `2026-12-02_create-audit-sessions.sql`
+   - Creates the parent `audit_sessions` table.
+   - Backfills only the 22 verified legacy `audit_group_id` groups.
+   - Leaves the 65 legacy rows with NULL group IDs untouched.
+   - Adds authenticated SELECT/INSERT grants, outlet-scoped RLS policies, and
+     `audit_sessions` membership in `supabase_realtime`.
+2. `2026-12-02_create-audit-session-rpc.sql`
+   - Adds the atomic parent-plus-indicator RPC.
+   - Uses SECURITY INVOKER and an idempotency fingerprint.
+   - Validates indicator membership/uniqueness and evidence paths owned by the caller.
+   - Does not create coaching actions.
+3. `2026-12-02_harden-audit-evidence-storage.sql`
+   - Keeps the bucket private and limits uploads to JPEG, max 5 MB.
+   - Requires uploads under `evidence/<auth-user-id>/`.
+   - Allows deletion only for the uploader's own evidence that is not referenced
+     by any audit row, checked through a narrowly scoped SECURITY DEFINER helper.
+   - Leaves the existing private SELECT policies in place and adds no UPDATE policy.
+
+Deploy the matching branch application only after all three migrations have
+been applied and verified in Development. The application now stores the
+uploaded Storage path, persists the session UUID before the RPC attempt, restores
+pending sessions after reload, and retries with the same payload. The service
+worker cache was bumped to `prolog-field-audit-v7-session-retry-safe`.
+
+### Mandatory Development checks
+
+- Confirm `audit_sessions` exists, RLS is enabled, and authenticated has
+  SELECT/INSERT but not UPDATE/DELETE.
+- Confirm `audit_sessions` appears in `supabase_realtime`.
+- Confirm the RPC is SECURITY INVOKER and executable by authenticated only.
+- Confirm `audit-evidence` remains private, with JPEG/5 MB bucket limits.
+- Confirm upload INSERT is restricted to the caller's own evidence folder.
+- Confirm DELETE rejects linked evidence and allows only the caller's own
+  unlinked upload.
+- Test a timeout/retry using the same session UUID, then confirm exactly one
+  parent session and the expected indicator rows.
+- Test one partial-score session to ensure unscored indicators do not force
+  session priority to HIGH.
+
+No migration in this branch has been executed against Supabase as of this note.
