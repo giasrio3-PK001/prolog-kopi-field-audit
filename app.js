@@ -544,23 +544,34 @@ async function saveAction(record){
 async function syncPending(){
   if(!onlineMode || !db) return;
   for(const queued of [...(state.pendingAuditSessions||[])]){
+    const uploadedEvidencePaths=[];
+    let sessionCommitted=false;
     try{
       const session={...queued.session};
       const indicators=queued.indicators.map(row=>({...row}));
       for(const row of indicators){
         const localUrls=Array.isArray(row.evidence_urls)?row.evidence_urls:[];
         const uploaded=[];
-        for(const url of localUrls)uploaded.push(typeof url==='string'&&url.startsWith('data:image/')?await uploadEvidence(url):url);
+        for(const url of localUrls){
+          if(typeof url==='string'&&url.startsWith('data:image/')){
+            const path=await uploadEvidence(url);
+            uploaded.push(path);uploadedEvidencePaths.push(path);
+          }else uploaded.push(url);
+        }
         row.evidence_urls=uploaded;row.evidence_url=uploaded[0]||null;
       }
       const {data,error}=await db.rpc('create_audit_session_with_indicators',{p_session:session,p_indicators:indicators});
       if(error)throw error;
       const result=typeof data==='string'?JSON.parse(data):data;
       if(!result?.session?.id||!Array.isArray(result.indicators))throw new Error('Format hasil sinkronisasi sesi tidak valid.');
+      sessionCommitted=true;
       state.auditSessions=[result.session,...state.auditSessions.filter(x=>x.id!==result.session.id)];
       state.audits=result.indicators.concat(state.audits.filter(x=>x.audit_group_id!==result.session.id));
       state.pendingAuditSessions=state.pendingAuditSessions.filter(x=>x.session.id!==session.id);
-    }catch(err){console.warn('Sync sesi audit tertunda:',err?.message||err);}
+    }catch(err){
+      if(!sessionCommitted && uploadedEvidencePaths.length) await cleanupUploadedEvidence(uploadedEvidencePaths);
+      console.warn('Sync sesi audit tertunda:',err?.message||err);
+    }
   }
   for(const item of state.audits.filter(x=>x._pending)){
     try{
@@ -775,6 +786,8 @@ function recordsAuditFromForm(){
 }
 $('auditForm').addEventListener('submit',async e=>{
   e.preventDefault();
+  const uploadedEvidencePaths=[];
+  let sessionCommitted=false;
   const btn=e.submitter || e.target.querySelector('[type="submit"]');
   if(btn)btn.disabled=true;
   try{
@@ -793,7 +806,10 @@ $('auditForm').addEventListener('submit',async e=>{
     for(const rec of records){
       const photos=pendingEvidenceByIndicator.get(String(rec._indicatorIndex)) || [];
       const urls=[];
-      if(onlineMode)for(const dataUrl of photos)urls.push(await uploadEvidence(dataUrl));
+      if(onlineMode)for(const dataUrl of photos){
+        const path=await uploadEvidence(dataUrl);
+        urls.push(path);uploadedEvidencePaths.push(path);
+      }
       rec.evidence_urls=urls;rec.evidence_url=urls[0]||null;delete rec._indicatorIndex;
     }
     const queueItem={session:payload.session,indicators:records};
@@ -804,6 +820,7 @@ $('auditForm').addEventListener('submit',async e=>{
       if(error)throw error;
       const result=typeof data==='string'?JSON.parse(data):data;
       if(!result?.session?.id||!Array.isArray(result.indicators))throw new Error('RPC mengembalikan format data yang tidak dikenali.');
+      sessionCommitted=true;
       state.auditSessions.unshift(result.session);
       state.auditSessions=state.auditSessions.filter((x,i,a)=>a.findIndex(y=>y.id===x.id)===i);
       state.audits=result.indicators.concat(state.audits.filter(x=>x.audit_group_id!==result.session.id));
@@ -817,7 +834,10 @@ $('auditForm').addEventListener('submit',async e=>{
     }
     await syncPending();
     e.target.reset();initFormDefaults();initLookups();pendingEvidenceByIndicator.clear();activeEvidenceSop='';persistLocal();renderAll();
-  }catch(err){console.error(err);showToast('Gagal menyimpan audit: '+(err.message||'error'));}
+  }catch(err){
+    if(!sessionCommitted && uploadedEvidencePaths.length) await cleanupUploadedEvidence(uploadedEvidencePaths);
+    console.error(err);showToast('Gagal menyimpan audit: '+(err.message||'error'));
+  }
   finally{if(btn)btn.disabled=false;}
 });
 
@@ -842,6 +862,15 @@ async function uploadEvidence(dataUrl){
   // Simpan path Storage, bukan public URL, agar format data siap untuk tahap
   // berikutnya ketika bucket evidence diubah menjadi private.
   return fileName;
+}
+
+async function cleanupUploadedEvidence(paths=[]){
+  const safePaths=[...new Set(paths.filter(path=>typeof path==='string' && path.startsWith('evidence/')))];
+  if(!safePaths.length || !db || !onlineMode) return;
+  try{
+    const {error}=await db.storage.from('audit-evidence').remove(safePaths);
+    if(error) console.warn('Gagal membersihkan evidence yatim:',error.message);
+  }catch(err){console.warn('Gagal membersihkan evidence yatim:',err?.message||err);}
 }
 
 const EVIDENCE_SIGNED_URL_TTL_SECONDS = 300;
