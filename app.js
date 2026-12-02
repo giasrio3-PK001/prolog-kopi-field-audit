@@ -1593,7 +1593,7 @@ function renderAuditHistory(){
     const risk=risks.includes('HIGH')?'HIGH':risks.includes('MEDIUM')?'MEDIUM':risks.includes('LOW')?'LOW':'—';
     const timestamp=Date.parse(`${first.audit_date||'1970-01-01'}T${first.audit_time||'00:00:00'}`)||Date.parse(first.created_at||'')||0;
     return {...s,first,average,risk,timestamp};
-  }).sort((a,b)=>b.timestamp-a.timestamp).slice(0,40);
+  }).sort((a,b)=>b.timestamp-a.timestamp);
   $('auditHistory').innerHTML=sessions.map(s=>{
     const a=s.first,n=s.rows.length;
     return `<div class="row-card" data-audit-session="${esc(s.key)}" style="cursor:pointer">
