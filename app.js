@@ -2414,6 +2414,9 @@ async function loadRoleRequestCrews(){
 function renderRoleRequestFormOptions(){
   const crewSelect=$('roleRequestCrew');
   const roleSelect=$('roleRequestRole');
+  const roleWrap=$('roleRequestRoleWrap');
+  if(roleWrap) roleWrap.hidden=movement;
+  if(roleSelect) roleSelect.required=!movement;
   if(!crewSelect || !roleSelect) return;
   const destinationSelect=$('roleRequestDestination');
   if(destinationSelect){
@@ -2604,21 +2607,14 @@ function updateRoleRequestTypeFields(){
   if(endWrap) endWrap.hidden=type!=='rolling';
   if(destinationSelect) destinationSelect.required=movement;
   if(startInput){
-    startInput.required=movement;
-    if(movement){
-      const todayValue=today();
-      startInput.value=todayValue;
-      startInput.min=todayValue;
-      startInput.max=todayValue;
-    }
+    startInput.required=true;
+    startInput.min=today();
+    startInput.max='';
   }
   if(endInput){
     endInput.required=type==='rolling';
-    if(type==='rolling' && startInput?.value){
-      const minEnd=new Date(startInput.value+'T00:00:00');
-      minEnd.setDate(minEnd.getDate()+1);
-      endInput.min=minEnd.toISOString().slice(0,10);
-    }
+    endInput.min=startInput?.value || today();
+    endInput.max='';
   }
   const crew=roleRequestCrewRows().find(c=>c.crew_id===($('roleRequestCrew')?.value||''));
   if(roleSelect){
@@ -2646,7 +2642,10 @@ $('roleRequestForm')?.addEventListener('submit',async e=>{
   if(!db || !onlineMode || !currentUserId){showToast('Login dan koneksi Supabase diperlukan.');return;}
   if(!canSubmitRoleRequest() || currentRole==='GM'){showToast('Role akun ini tidak dapat mengajukan.');return;}
   const requestType=$('roleRequestType')?.value || 'promotion';
-  const requestedRole=norm($('roleRequestRole')?.value);
+  const crewPositionToValue={outletleader:'outlet_leader',headbar:'headbar',assistantheadbar:'assistant_head_bar',fulltime:'full_time',parttime:'part_time'};
+  const requestedRole=['rolling','mutation'].includes(requestType)
+    ? (crewPositionToValue[positionKey(subjectCrew?.position)] || '')
+    : norm($('roleRequestRole')?.value);
   const subjectCrewId=$('roleRequestCrew')?.value || '';
   const subjectCrew=roleRequestCrewRows().find(c=>c.crew_id===subjectCrewId);
   const destinationOutlet=$('roleRequestDestination')?.value || null;
@@ -2659,6 +2658,7 @@ $('roleRequestForm')?.addEventListener('submit',async e=>{
     showToast('Headbar hanya dapat mengajukan promosi Part time menjadi Fulltime.');return;
   }
   if(['promotion','demotion'].includes(requestType) && !choices.includes(requestedRole)){showToast('Pilih jabatan tujuan.');return;}
+  if(['rolling','mutation'].includes(requestType) && !requestedRole){showToast('Posisi crew saat ini tidak dikenali. Periksa data crew.');return;}
   if(['rolling','mutation'].includes(requestType)){
     if(!destinationOutlet){showToast('Pilih outlet tujuan.');return;}
     if(norm(destinationOutlet)===norm(subjectCrew.outlet)){showToast('Outlet tujuan harus berbeda dari outlet asal.');return;}
