@@ -2348,16 +2348,24 @@ function buildRoleRequestCrewFallbackRows(){
   // Fallback to the current-assignment rows already loaded by the application.
   // Master position is preferred because the bulk normalization changed crews.position first.
   const masterById=new Map((state.crewMasters || []).map(m=>[String(m.crew_id || ''),m]));
+  const activeOutlets=new Set((state.outlets || [])
+    .filter(o=>['active','aktif'].includes(norm(o.status)))
+    .map(o=>norm(o.name)));
   return (state.crews || []).map(assignment=>{
     const id=String(assignment.crew_id || '');
     const master=masterById.get(id) || {};
+    const crewStatus=norm(master.status || assignment.master_status || 'aktif');
+    const outlet=assignment.outlet || assignment.outlet_name || master.outlet || '';
     return {
       crew_id:id,
       crew_name:assignment.name || assignment.crew_name || master.name || id,
-      outlet_name:assignment.outlet || assignment.outlet_name || master.outlet || '',
-      crew_position:master.position || master.master_position || assignment.master_position || assignment.assignment_position || assignment.position || 'Staff'
+      outlet_name:outlet,
+      crew_position:master.position || master.master_position || assignment.master_position || assignment.assignment_position || assignment.position || 'Staff',
+      crew_status:crewStatus
     };
-  }).filter(row=>row.crew_id && row.outlet_name);
+  }).filter(row=>row.crew_id && row.outlet_name &&
+    ['aktif','active'].includes(row.crew_status) &&
+    activeOutlets.has(norm(row.outlet_name)));
 }
 
 async function loadRoleRequestCrews(){
