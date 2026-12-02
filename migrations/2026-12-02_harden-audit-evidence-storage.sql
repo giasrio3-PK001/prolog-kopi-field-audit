@@ -88,7 +88,7 @@ with check (
   bucket_id = 'audit-evidence'
   and (storage.foldername(name))[1] = 'evidence'
   and (storage.foldername(name))[2] = auth.uid()::text
-  and name ~* '\\.jpg$'
+  and right(lower(name), 4) = '.jpg'
 );
 
 -- A failed pre-commit upload can be cleaned up by its owner. Once a file is
