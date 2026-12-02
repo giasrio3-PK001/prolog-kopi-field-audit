@@ -2414,9 +2414,6 @@ async function loadRoleRequestCrews(){
 function renderRoleRequestFormOptions(){
   const crewSelect=$('roleRequestCrew');
   const roleSelect=$('roleRequestRole');
-  const roleWrap=$('roleRequestRoleWrap');
-  if(roleWrap) roleWrap.hidden=movement;
-  if(roleSelect) roleSelect.required=!movement;
   if(!crewSelect || !roleSelect) return;
   const destinationSelect=$('roleRequestDestination');
   if(destinationSelect){
@@ -2602,6 +2599,9 @@ function updateRoleRequestTypeFields(){
   const startInput=$('roleRequestStartDate');
   const endInput=$('roleRequestEndDate');
   const roleSelect=$('roleRequestRole');
+  const roleWrap=$('roleRequestRoleWrap');
+  if(roleWrap) roleWrap.hidden=movement;
+  if(roleSelect) roleSelect.required=!movement;
   if(destinationWrap) destinationWrap.hidden=!movement;
   if(startWrap) startWrap.hidden=!movement;
   if(endWrap) endWrap.hidden=type!=='rolling';
