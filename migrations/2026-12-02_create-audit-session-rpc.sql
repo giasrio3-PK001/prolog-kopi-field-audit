@@ -1,8 +1,8 @@
 -- PROLOG KOPI FIELD AUDIT
--- Atomic RPC for creating one audit session and all its indicator rows.
--- Apply only AFTER 2026-12-02_create-audit-sessions.sql has been reviewed and applied.
--- SECURITY INVOKER: existing RLS policies on audit_sessions and audits remain effective.
--- The function does not create coaching_actions automatically.
+-- Atomic + retry-safe RPC: create one parent session and all indicator rows.
+-- Apply only AFTER 2026-12-02_create-audit-sessions.sql.
+-- SECURITY INVOKER keeps the caller's table privileges and RLS policies active.
+-- Does not create coaching_actions.
 
 begin;
 
@@ -20,12 +20,12 @@ declare
   v_session public.audit_sessions%rowtype;
   v_indicator_count integer;
   v_inserted_count integer;
+  v_existing_count integer;
   v_audits jsonb;
 begin
   if p_session is null or jsonb_typeof(p_session) <> 'object' then
     raise exception 'p_session must be a JSON object';
   end if;
-
   if p_indicators is null or jsonb_typeof(p_indicators) <> 'array' then
     raise exception 'p_indicators must be a JSON array';
   end if;
@@ -35,7 +35,67 @@ begin
     raise exception 'At least one rated indicator is required';
   end if;
 
+  if nullif(trim(p_session->>'audit_date'), '') is null
+     or nullif(trim(p_session->>'outlet'), '') is null
+     or nullif(trim(p_session->>'crew'), '') is null
+     or nullif(trim(p_session->>'sop_code'), '') is null then
+    raise exception 'Session requires audit_date, outlet, crew and sop_code';
+  end if;
+
   v_session_id := coalesce(nullif(p_session->>'id', '')::uuid, gen_random_uuid());
+
+  -- Validate each child row against the parent identity before inserting anything.
+  if exists (
+    select 1
+    from jsonb_to_recordset(p_indicators) as x(
+      audit_date text, audit_time text, outlet text, crew_id text,
+      crew text, position text, shift text, sop_code text, auditor text,
+      indicator text, score text, evidence_urls jsonb
+    )
+    where nullif(trim(x.indicator), '') is null
+       or nullif(trim(x.score), '') is null
+       or (x.score)::numeric < 1
+       or (x.score)::numeric > 5
+       or x.audit_date is distinct from p_session->>'audit_date'
+       or nullif(x.audit_time, '') is distinct from nullif(p_session->>'audit_time', '')
+       or x.outlet is distinct from p_session->>'outlet'
+       or nullif(x.crew_id, '') is distinct from nullif(p_session->>'crew_id', '')
+       or x.crew is distinct from p_session->>'crew'
+       or nullif(x.position, '') is distinct from nullif(p_session->>'position', '')
+       or nullif(x.shift, '') is distinct from nullif(p_session->>'shift', '')
+       or x.sop_code is distinct from p_session->>'sop_code'
+       or nullif(x.auditor, '') is distinct from nullif(p_session->>'auditor', '')
+       or (x.evidence_urls is not null and jsonb_typeof(x.evidence_urls) <> 'array')
+  ) then
+    raise exception 'Indicator identity, score or evidence does not match the parent session';
+  end if;
+
+  -- Repeated calls with the same session UUID are safe for offline retry.
+  select * into v_session
+  from public.audit_sessions
+  where id = v_session_id;
+
+  if found then
+    select count(*) into v_existing_count
+    from public.audits
+    where audit_group_id = v_session_id;
+
+    if v_existing_count <> v_indicator_count then
+      raise exception 'Session UUID already exists with a different indicator count';
+    end if;
+
+    select coalesce(jsonb_agg(to_jsonb(a) order by a.created_at, a.id), '[]'::jsonb)
+      into v_audits
+    from public.audits a
+    where a.audit_group_id = v_session_id;
+
+    return jsonb_build_object(
+      'session', to_jsonb(v_session),
+      'indicators', v_audits,
+      'indicator_count', v_existing_count,
+      'already_saved', true
+    );
+  end if;
 
   insert into public.audit_sessions (
     id, audit_date, audit_time, outlet, crew_id, crew, position, shift,
@@ -76,72 +136,30 @@ begin
   select
     v_session_id,
     nullif(x.crew_id, ''),
-    x.audit_date,
-    x.audit_time,
-    x.outlet,
-    x.crew,
-    x.position,
-    x.shift,
-    x.sop_code,
-    x.indicator,
-    x.score,
-    x.status,
-    x.diagnosis,
-    x.risk_level,
-    coalesce(x.needs_coaching, false),
-    x.recommendation,
-    nullif(x.finding, ''),
-    nullif(x.action, ''),
-    nullif(x.pic_action, ''),
-    x.due_date,
-    nullif(x.follow_up, ''),
-    x.auditor,
-    nullif(x.root_cause, ''),
-    nullif(x.root_cause_detail, ''),
-    nullif(x.diagnosis_type, ''),
-    coalesce(x.recurring_issue, false),
-    x.early_warning,
-    x.priority,
-    x.scope,
-    x.review_status,
-    x.evidence_url,
+    x.audit_date::date,
+    nullif(x.audit_time, '')::time,
+    x.outlet, x.crew, nullif(x.position, ''), nullif(x.shift, ''),
+    x.sop_code, x.indicator, x.score::numeric, x.status, x.diagnosis,
+    x.risk_level, coalesce(nullif(x.needs_coaching, '')::boolean, false),
+    x.recommendation, nullif(x.finding, ''), nullif(x.action, ''),
+    nullif(x.pic_action, ''), nullif(x.due_date, '')::date,
+    nullif(x.follow_up, ''), nullif(x.auditor, ''), nullif(x.root_cause, ''),
+    nullif(x.root_cause_detail, ''), nullif(x.diagnosis_type, ''),
+    coalesce(nullif(x.recurring_issue, '')::boolean, false), x.early_warning,
+    x.priority, x.scope, x.review_status, nullif(x.evidence_url, ''),
     coalesce(x.evidence_urls, '[]'::jsonb)
   from jsonb_to_recordset(p_indicators) as x(
-    crew_id text,
-    audit_date date,
-    audit_time time,
-    outlet text,
-    crew text,
-    position text,
-    shift text,
-    sop_code text,
-    indicator text,
-    score numeric,
-    status text,
-    diagnosis text,
-    risk_level text,
-    needs_coaching boolean,
-    recommendation text,
-    finding text,
-    action text,
-    pic_action text,
-    due_date date,
-    follow_up text,
-    auditor text,
-    root_cause text,
-    root_cause_detail text,
-    diagnosis_type text,
-    recurring_issue boolean,
-    early_warning text,
-    priority text,
-    scope text,
-    review_status text,
-    evidence_url text,
-    evidence_urls jsonb
+    crew_id text, audit_date text, audit_time text, outlet text, crew text,
+    position text, shift text, sop_code text, indicator text, score text,
+    status text, diagnosis text, risk_level text, needs_coaching text,
+    recommendation text, finding text, action text, pic_action text,
+    due_date text, follow_up text, auditor text, root_cause text,
+    root_cause_detail text, diagnosis_type text, recurring_issue text,
+    early_warning text, priority text, scope text, review_status text,
+    evidence_url text, evidence_urls jsonb
   );
 
   get diagnostics v_inserted_count = row_count;
-
   if v_inserted_count <> v_indicator_count then
     raise exception 'Expected % indicator rows, inserted %', v_indicator_count, v_inserted_count;
   end if;
@@ -154,7 +172,8 @@ begin
   return jsonb_build_object(
     'session', to_jsonb(v_session),
     'indicators', v_audits,
-    'indicator_count', v_inserted_count
+    'indicator_count', v_inserted_count,
+    'already_saved', false
   );
 end;
 $$;
@@ -164,7 +183,7 @@ grant execute on function public.create_audit_session_with_indicators(jsonb, jso
 
 commit;
 
--- Verification after applying:
+-- Verify after applying:
 -- select routine_name, security_type
 -- from information_schema.routines
 -- where routine_schema='public'
