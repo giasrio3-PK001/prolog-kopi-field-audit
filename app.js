@@ -2277,19 +2277,68 @@ function renderCrewEvaluationCases(){
     const inv=Array.isArray(row.crew_evaluation_investigations)?row.crew_evaluation_investigations[0]:null;
     const reviews=Array.isArray(row.crew_evaluation_reviews)?row.crew_evaluation_reviews:[];
     const type=row.case_type==='promotion'?'KANDIDAT PROMOSI':'REVIEW DEMOSI';
-    const investigationForm=canInvestigate&&['PENDING_INVESTIGATION','INVESTIGATION_PROCESS','NEED_REVISION'].includes(row.status)?'<details class="evaluation-investigation"><summary>Isi laporan investigasi lapangan</summary><form data-eval-investigation="'+esc(row.id)+'" class="master-fields"><label class="full">Kondisi outlet<textarea name="outlet_condition" required></textarea></label><label class="full">Performa aktual crew<textarea name="crew_performance" required></textarea></label><label class="full">Pemahaman dan penerapan SOP<textarea name="sop_understanding" required></textarea></label><label class="full">Riwayat coaching<textarea name="coaching_history"></textarea></label><label class="full">Analisis akar masalah<textarea name="root_cause" required></textarea></label><label>Rekomendasi SPV<select name="recommended_action" required><option value="PROMOTION">Promosi</option><option value="DEMOTION">Demosi</option><option value="MONITOR">Monitor</option><option value="NO_CHANGE">Tidak ada perubahan</option><option value="FURTHER_COACHING">Coaching lanjutan</option></select></label><label>Jabatan yang direkomendasikan<select name="recommended_position"><option value="">Tidak ada / belum ditentukan</option><option value="outlet_leader">Outlet Leader</option><option value="headbar">Headbar</option><option value="assistant_head_bar">Assistant Head Bar</option><option value="full_time">Fulltime</option><option value="part_time">Part time</option></select></label><label class="full">Bukti / URL evidence<textarea name="evidence_urls" placeholder="Masukkan URL bukti, satu URL per baris"></textarea></label><label class="full">Catatan laporan<textarea name="report_notes"></textarea></label><button class="primary-btn" type="submit">Kirim laporan investigasi</button></form></details>':'';
+    const investigationForm=canInvestigate&&['PENDING_INVESTIGATION','INVESTIGATION_PROCESS','NEED_REVISION'].includes(row.status)?'<details class="evaluation-investigation"><summary>Isi laporan investigasi lapangan</summary><form data-eval-investigation="'+esc(row.id)+'" class="master-fields"><label class="full">Kondisi outlet<textarea name="outlet_condition" required></textarea></label><label class="full">Performa aktual crew<textarea name="crew_performance" required></textarea></label><label class="full">Pemahaman dan penerapan SOP<textarea name="sop_understanding" required></textarea></label><label class="full">Riwayat coaching<textarea name="coaching_history"></textarea></label><label class="full">Analisis akar masalah<textarea name="root_cause" required></textarea></label><label>Rekomendasi SPV<select name="recommended_action" required><option value="" selected disabled>Pilih rekomendasi hasil investigasi</option><option value="PROMOTION">Promosi</option><option value="DEMOTION">Demosi</option><option value="MONITOR">Monitor</option><option value="NO_CHANGE">Tidak ada perubahan</option><option value="FURTHER_COACHING">Coaching lanjutan</option></select></label><label>Jabatan yang direkomendasikan<select name="recommended_position" disabled><option value="">Pilih promosi/demosi dahulu</option></select></label><label class="full">Unggah foto bukti investigasi<input type="file" name="investigation_photos" accept="image/*" multiple capture="environment"><small class="muted">Foto akan dikompres dan disimpan ke penyimpanan evidence Prolog Kopi.</small><div class="investigation-photo-preview" data-investigation-preview></div></label><label class="full">Bukti / URL evidence tambahan<textarea name="evidence_urls" placeholder="Opsional: masukkan URL dokumen atau bukti eksternal, satu URL per baris"></textarea></label><label class="full">Catatan laporan<textarea name="report_notes"></textarea></label><button class="primary-btn" type="submit">Kirim laporan investigasi</button></form></details>':'';
     const managerActions=canReview&&['INVESTIGATION_SUBMITTED','MANAGEMENT_REVIEW','NEED_REVISION'].includes(row.status)?'<div class="role-request-actions"><button class="ghost-btn small-btn" data-eval-review="REVIEWED" data-case-id="'+esc(row.id)+'">Tandai sudah direview</button><button class="ghost-btn small-btn" data-eval-review="REQUEST_REVISION" data-case-id="'+esc(row.id)+'">Minta revisi</button><button class="primary-btn small-btn" data-eval-review="APPROVED" data-case-id="'+esc(row.id)+'">Setujui rekomendasi</button><button class="danger-btn small-btn" data-eval-review="REJECTED" data-case-id="'+esc(row.id)+'">Tolak</button></div>':'';
     return '<article class="crew-performance-card"><div class="crew-performance-card-head"><div class="crew-performance-identity"><strong>'+esc(row.crew_name)+'</strong><span class="master-id">'+esc(row.crew_id)+'</span><div class="row-sub">'+esc(row.outlet||'-')+' · '+esc(row.current_position||'-')+'</div></div><div class="crew-performance-score"><strong>'+Number(row.avg_score).toFixed(2)+'</strong><small>KPI / 5</small></div></div><div class="crew-performance-metrics"><span class="mini">'+type+'</span><span class="mini">'+row.audit_session_count+'/5 sesi minimum</span><span class="mini">'+row.indicator_count+' indikator</span><span class="mini">'+esc(row.last_audit_date||'-')+'</span></div>'+statusBadge(labels[row.status]||row.status)+(inv?'<div class="performance-no-data">Investigasi: '+esc(inv.recommended_action)+' · '+esc(inv.investigated_by_email||'SPV Area')+'</div>':'')+(reviews.length?'<div class="performance-no-data">Aktivitas review: '+reviews.length+' · terakhir '+esc(reviews[reviews.length-1].reviewer_email||'Manajemen')+'</div>':'')+investigationForm+managerActions+'</article>';
   }).join('')||'<div class="empty">Belum ada kasus evaluasi KPI yang perlu ditindaklanjuti.</div>';
 }
+function updateInvestigationPositionOptions(form){
+  const action=form.querySelector('[name="recommended_action"]')?.value||'';
+  const select=form.querySelector('[name="recommended_position"]');if(!select)return;
+  const current=String((state.crewEvaluationCases||[]).find(x=>String(x.id)===String(form.dataset.evalInvestigation))?.current_position||'').toLowerCase().replace(/[ _-]/g,'');
+  const options=[['outlet_leader','Outlet Leader'],['headbar','Headbar'],['assistant_head_bar','Assistant Head Bar'],['full_time','Fulltime'],['part_time','Part time']];
+  let allowed=options;
+  if(action==='PROMOTION')allowed=options.filter(([v])=>({part_time:['full_time','assistant_head_bar','headbar','outlet_leader'],full_time:['assistant_head_bar','headbar','outlet_leader'],assistant_head_bar:['headbar','outlet_leader'],headbar:['outlet_leader'],outlet_leader:[]}[current]||[]).includes(v));
+  else if(action==='DEMOTION')allowed=options.filter(([v])=>({outlet_leader:['headbar','assistant_head_bar','full_time','part_time'],headbar:['assistant_head_bar','full_time','part_time'],assistant_head_bar:['full_time','part_time'],full_time:['part_time'],part_time:[]}[current]||[]).includes(v));
+  else allowed=[];
+  select.innerHTML='<option value="">'+(['PROMOTION','DEMOTION'].includes(action)?'Pilih jabatan tujuan':'Tidak diperlukan untuk rekomendasi ini')+'</option>'+allowed.map(([v,label])=>'<option value="'+v+'">'+label+'</option>').join('');
+  select.disabled=!['PROMOTION','DEMOTION'].includes(action)||!allowed.length;
+  select.required=['PROMOTION','DEMOTION'].includes(action);
+}
+function compressInvestigationImage(file){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onerror=()=>reject(new Error('Gagal membaca foto.'));
+    reader.onload=()=>{const img=new Image();img.onerror=()=>reject(new Error('Format foto tidak dapat dibaca.'));
+      img.onload=()=>{const max=1600,scale=Math.min(1,max/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);const result=canvas.toDataURL('image/jpeg',.78);if(result.length>7*1024*1024)reject(new Error('Ukuran foto masih terlalu besar.'));else resolve(result);};
+      img.src=reader.result;};reader.readAsDataURL(file);
+  });
+}
+$('crewEvaluationCaseList')?.addEventListener('change',async e=>{
+  const form=e.target.closest('[data-eval-investigation]');if(!form)return;
+  if(e.target.name==='recommended_action'){updateInvestigationPositionOptions(form);return;}
+  if(e.target.name==='investigation_photos'){
+    const host=form.querySelector('[data-investigation-preview]');if(!host)return;
+    const files=Array.from(e.target.files||[]);
+    host.innerHTML=files.map(file=>'<div class="mini">'+esc(file.name)+' · '+(file.size/1024/1024).toFixed(1)+' MB</div>').join('');
+  }
+});
 $('crewEvaluationCaseList')?.addEventListener('submit',async e=>{
   const form=e.target.closest('[data-eval-investigation]');if(!form)return;e.preventDefault();
   const v=Object.fromEntries(new FormData(form).entries());
   const urls=String(v.evidence_urls||'').split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+  const photoInput=form.querySelector('[name="investigation_photos"]');
+  const files=Array.from(photoInput?.files||[]);
+  const action=v.recommended_action;
+  if(!action){showToast('Pilih rekomendasi SPV terlebih dahulu.');return;}
+  if(['PROMOTION','DEMOTION'].includes(action)&&!v.recommended_position){showToast('Pilih jabatan tujuan untuk rekomendasi promosi/demosi.');return;}
+  if(!['PROMOTION','DEMOTION'].includes(action)&&v.recommended_position){showToast('Jabatan tujuan hanya berlaku untuk rekomendasi promosi/demosi.');return;}
+  if(!onlineMode||!db){showToast('Koneksi internet diperlukan untuk mengirim investigasi.');return;}
+  const submitButton=form.querySelector('[type="submit"]');if(submitButton)submitButton.disabled=true;
+  const uploadedPaths=[];
   try{
-    const {error}=await db.rpc('submit_crew_evaluation_investigation',{p_case_id:form.dataset.evalInvestigation,p_outlet_condition:v.outlet_condition,p_crew_performance:v.crew_performance,p_sop_understanding:v.sop_understanding,p_coaching_history:v.coaching_history||null,p_root_cause:v.root_cause,p_evidence_urls:urls,p_recommended_action:v.recommended_action,p_recommended_position:v.recommended_position||null,p_report_notes:v.report_notes||null});
-    if(error)throw error;showToast('Laporan investigasi berhasil dikirim.');await loadCrewEvaluationCases();
-  }catch(err){showToast('Gagal mengirim investigasi: '+(err?.message||'error'));}
+    for(const file of files){
+      const dataUrl=await compressInvestigationImage(file);
+      const path=await uploadEvidence(dataUrl);
+      uploadedPaths.push(path);
+      urls.push(path);
+    }
+    const {error}=await db.rpc('submit_crew_evaluation_investigation',{p_case_id:form.dataset.evalInvestigation,p_outlet_condition:v.outlet_condition,p_crew_performance:v.crew_performance,p_sop_understanding:v.sop_understanding,p_coaching_history:v.coaching_history||null,p_root_cause:v.root_cause,p_evidence_urls:urls,p_recommended_action:action,p_recommended_position:v.recommended_position||null,p_report_notes:v.report_notes||null});
+    if(error)throw error;showToast('Laporan investigasi dan bukti berhasil dikirim.');await loadCrewEvaluationCases();
+  }catch(err){
+    if(uploadedPaths.length)await cleanupUploadedEvidence(uploadedPaths);
+    showToast('Gagal mengirim investigasi: '+(err?.message||'error'));
+  }finally{if(submitButton)submitButton.disabled=false;}
 });
 $('crewEvaluationCaseList')?.addEventListener('click',async e=>{
   const btn=e.target.closest('[data-eval-review]');if(!btn)return;
