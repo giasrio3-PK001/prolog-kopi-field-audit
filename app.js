@@ -118,6 +118,41 @@ function persistLocal(){
   localStorage.setItem('pk_audit_sessions_pending', JSON.stringify(state.pendingAuditSessions || []));
 }
 
+function restorePendingAuditSessions(){
+  try{
+    const cached=JSON.parse(localStorage.getItem('pk_audit_sessions_pending') || '[]');
+    if(!Array.isArray(cached)) return;
+    const merged=new Map((state.pendingAuditSessions || []).map(item=>[String(item?.session?.id||''),item]));
+    for(const item of cached){
+      const id=String(item?.session?.id||'');
+      if(id && Array.isArray(item.indicators) && !merged.has(id)) merged.set(id,item);
+    }
+    state.pendingAuditSessions=Array.from(merged.values());
+  }catch(err){
+    console.warn('Antrean audit lokal tidak dapat dibaca:',err?.message||err);
+  }
+}
+
+function mergePendingAuditSessionsIntoHistory(){
+  for(const queued of state.pendingAuditSessions || []){
+    const session=queued?.session;
+    const id=String(session?.id||'');
+    if(!id || !Array.isArray(queued.indicators)) continue;
+    if(!state.auditSessions.some(row=>String(row.id)===id)){
+      state.auditSessions.unshift({...session,_pending:true});
+    }
+    if(!state.audits.some(row=>String(row.audit_group_id||'')===id)){
+      const placeholders=queued.indicators.map((row,index)=>({
+        ...row,
+        id:'pending-'+id+'-'+index,
+        created_at:new Date().toISOString(),
+        _pendingSession:true
+      }));
+      state.audits=placeholders.concat(state.audits);
+    }
+  }
+}
+
 function seedLocal(){
   const la = JSON.parse(localStorage.getItem('pk_audits') || 'null');
   const lc = JSON.parse(localStorage.getItem('pk_actions') || 'null');
@@ -146,6 +181,7 @@ function rebuildSopProgress(){
 }
 
 async function initDB(){
+  restorePendingAuditSessions();
   if(cfg.FORCE_LOCAL || !cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) return false;
 
   
@@ -257,6 +293,7 @@ if(actions.error) throw new Error('COACHING_ACTIONS: ' + actions.error.message);
     state.audits = audits.data || [];
     state.auditSessions = auditSessions.data || [];
     state.actions = actions.data || [];
+    mergePendingAuditSessionsIntoHistory();
     state.sopProgress = [];
     
     if(!state.sopProgress.length) rebuildSopProgress();
@@ -542,35 +579,52 @@ async function saveAction(record){
 }
 
 async function syncPending(){
-  if(!onlineMode || !db) return;
+  if(!onlineMode || !db){
+    return {syncedSessions:0,pendingSessions:(state.pendingAuditSessions||[]).length};
+  }
+  let syncedSessions=0;
   for(const queued of [...(state.pendingAuditSessions||[])]){
-    const uploadedEvidencePaths=[];
-    let sessionCommitted=false;
     try{
       const session={...queued.session};
-      const indicators=queued.indicators.map(row=>({...row}));
-      for(const row of indicators){
-        const localUrls=Array.isArray(row.evidence_urls)?row.evidence_urls:[];
-        const uploaded=[];
-        for(const url of localUrls){
+      if(!session.id || !Array.isArray(queued.indicators) || !queued.indicators.length){
+        throw new Error('Antrean sesi audit tidak lengkap; data lokal dipertahankan.');
+      }
+
+      // Replace each local data URL with its Storage path immediately and persist
+      // it. If the next request fails, retries reuse the same paths.
+      for(const row of queued.indicators){
+        const localUrls=Array.isArray(row.evidence_urls)?[...row.evidence_urls]:(row.evidence_url?[row.evidence_url]:[]);
+        for(let i=0;i<localUrls.length;i++){
+          const url=localUrls[i];
           if(typeof url==='string'&&url.startsWith('data:image/')){
             const path=await uploadEvidence(url);
-            uploaded.push(path);uploadedEvidencePaths.push(path);
-          }else uploaded.push(url);
+            localUrls[i]=path;
+            row.evidence_urls=[...localUrls];
+            row.evidence_url=localUrls[0]||null;
+            persistLocal();
+          }
         }
-        row.evidence_urls=uploaded;row.evidence_url=uploaded[0]||null;
+        row.evidence_urls=localUrls;
+        row.evidence_url=localUrls[0]||null;
       }
-      const {data,error}=await db.rpc('create_audit_session_with_indicators',{p_session:session,p_indicators:indicators});
+
+      // Never delete evidence after invoking the RPC: a transport error can
+      // occur after PostgreSQL committed. Keep this exact queue item for retry.
+      const {data,error}=await db.rpc('create_audit_session_with_indicators',{
+        p_session:session,p_indicators:queued.indicators
+      });
       if(error)throw error;
-      sessionCommitted=true;
       const result=typeof data==='string'?JSON.parse(data):data;
-      if(!result?.session?.id||!Array.isArray(result.indicators))throw new Error('Format hasil sinkronisasi sesi tidak valid.');
-      state.auditSessions=[result.session,...state.auditSessions.filter(x=>x.id!==result.session.id)];
-      state.audits=result.indicators.concat(state.audits.filter(x=>x.audit_group_id!==result.session.id));
-      state.pendingAuditSessions=state.pendingAuditSessions.filter(x=>x.session.id!==session.id);
+      if(!result?.session?.id||String(result.session.id)!==String(session.id)||!Array.isArray(result.indicators)){
+        throw new Error('Format hasil sinkronisasi sesi tidak valid; antrean dipertahankan untuk retry.');
+      }
+      state.auditSessions=[result.session,...state.auditSessions.filter(x=>String(x.id)!==String(result.session.id))];
+      state.audits=result.indicators.concat(state.audits.filter(x=>String(x.audit_group_id||'')!==String(result.session.id)));
+      state.pendingAuditSessions=state.pendingAuditSessions.filter(x=>String(x?.session?.id)!==String(session.id));
+      syncedSessions++;
+      persistLocal();
     }catch(err){
-      if(!sessionCommitted && uploadedEvidencePaths.length) await cleanupUploadedEvidence(uploadedEvidencePaths);
-      console.warn('Sync sesi audit tertunda:',err?.message||err);
+      console.warn('Sync sesi audit tertunda; antrean dan UUID tetap dipertahankan:',err?.message||err);
     }
   }
   for(const item of state.audits.filter(x=>x._pending)){
@@ -594,6 +648,7 @@ async function syncPending(){
     if(!error){ Object.assign(item,data); delete item._pending; }
   }
   persistLocal();
+  return {syncedSessions,pendingSessions:(state.pendingAuditSessions||[]).length};
 }
 
 function setSelectOptions(select,items,valueFn,labelFn,placeholder){
@@ -761,7 +816,7 @@ function recordsAuditFromForm(){
     main_root_cause_detail:$('rootCauseDetail').value,main_diagnosis_type:diagnosisType,
     main_action:$('action').value,main_pic:$('picAction').value,
     main_due_date:$('dueDate').value,main_follow_up:$('followUp').value,
-    priority:scores.some(x=>x<=2)?'HIGH':scores.some(x=>x===3)?'MEDIUM':'LOW',record_origin:'APP'
+    priority:scores.some(x=>x>0&&x<=2)?'HIGH':scores.some(x=>x===3)?'MEDIUM':'LOW',record_origin:'APP'
   };
   const rows=indicators.map((item,idx)=>{
     const score=scores[idx];
@@ -787,7 +842,6 @@ function recordsAuditFromForm(){
 $('auditForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const uploadedEvidencePaths=[];
-  let sessionCommitted=false;
   const btn=e.submitter || e.target.querySelector('[type="submit"]');
   if(btn)btn.disabled=true;
   try{
@@ -803,42 +857,56 @@ $('auditForm').addEventListener('submit',async e=>{
     if(!onlineMode && Array.from(pendingEvidenceByIndicator.values()).some(list=>list.length)){
       showToast('Foto evidence memerlukan koneksi internet. Audit tanpa foto tetap bisa disimpan offline.');return;
     }
+
+    // Upload first, then persist the exact Storage paths and session UUID before
+    // the RPC call. If the RPC response is lost after commit, retry uses the
+    // same UUID and identical payload instead of creating a duplicate session.
     for(const rec of records){
       const photos=pendingEvidenceByIndicator.get(String(rec._indicatorIndex)) || [];
       const urls=[];
       if(onlineMode)for(const dataUrl of photos){
         const path=await uploadEvidence(dataUrl);
-        urls.push(path);uploadedEvidencePaths.push(path);
+        urls.push(path);
+        uploadedEvidencePaths.push(path);
       }
-      rec.evidence_urls=urls;rec.evidence_url=urls[0]||null;delete rec._indicatorIndex;
+      rec.evidence_urls=urls;
+      rec.evidence_url=urls[0]||null;
+      delete rec._indicatorIndex;
     }
+
     const queueItem={session:payload.session,indicators:records};
+    state.pendingAuditSessions.push(queueItem);
+    state.auditSessions=[{...queueItem.session,_pending:true},...state.auditSessions.filter(x=>String(x.id)!==String(queueItem.session.id))];
+    const localRows=records.map((r,i)=>({...r,id:'pending-'+payload.session.id+'-'+i,created_at:new Date().toISOString(),_pendingSession:true}));
+    state.audits=localRows.concat(state.audits.filter(x=>String(x.audit_group_id||'')!==String(payload.session.id)));
+    persistLocal();
+
     if(onlineMode){
-      const {data,error}=await db.rpc('create_audit_session_with_indicators',{
-        p_session:queueItem.session,p_indicators:queueItem.indicators
-      });
-      if(error)throw error;
-      sessionCommitted=true;
-      const result=typeof data==='string'?JSON.parse(data):data;
-      if(!result?.session?.id||!Array.isArray(result.indicators))throw new Error('RPC mengembalikan format data yang tidak dikenali.');
-      state.auditSessions.unshift(result.session);
-      state.auditSessions=state.auditSessions.filter((x,i,a)=>a.findIndex(y=>y.id===x.id)===i);
-      state.audits=result.indicators.concat(state.audits.filter(x=>x.audit_group_id!==result.session.id));
-      showToast(result.already_saved?'Audit sudah tersimpan sebelumnya.':'Sesi audit dan '+result.indicator_count+' indikator berhasil disimpan.');
+      await syncPending();
+      const stillPending=state.pendingAuditSessions.some(x=>String(x?.session?.id)===String(queueItem.session.id));
+      if(stillPending){
+        showToast('Audit masuk antrean sinkronisasi. Jangan input ulang; sistem akan mencoba kembali.');
+      }else{
+        showToast('Sesi audit dan '+records.length+' indikator berhasil disinkronkan.');
+      }
     }else{
-      state.pendingAuditSessions.push(queueItem);
-      state.auditSessions.unshift({...queueItem.session,_pending:true});
-      state.audits=records.map((r,i)=>({...r,id:'local-'+payload.session.id+'-'+i,created_at:new Date().toISOString(),_pendingSession:true})).concat(state.audits);
-      persistLocal();
       showToast('Sesi audit tersimpan offline dan menunggu sinkronisasi.');
     }
-    await syncPending();
-    e.target.reset();initFormDefaults();initLookups();pendingEvidenceByIndicator.clear();activeEvidenceSop='';persistLocal();renderAll();
+
+    e.target.reset();
+    initFormDefaults();
+    initLookups();
+    pendingEvidenceByIndicator.clear();
+    activeEvidenceSop='';
+    persistLocal();
+    renderAll();
   }catch(err){
-    if(!sessionCommitted && uploadedEvidencePaths.length) await cleanupUploadedEvidence(uploadedEvidencePaths);
-    console.error(err);showToast('Gagal menyimpan audit: '+(err.message||'error'));
+    if(uploadedEvidencePaths.length) await cleanupUploadedEvidence(uploadedEvidencePaths);
+    console.error(err);
+    showToast('Gagal menyiapkan audit: '+(err.message||'error'));
+  }finally{
+    if(btn)btn.disabled=false;
   }
-  finally{if(btn)btn.disabled=false;}
 });
 
 $('coachingForm').addEventListener('submit',async e=>{
@@ -854,18 +922,21 @@ $('coachingForm').addEventListener('submit',async e=>{
 });
 
 async function uploadEvidence(dataUrl){
-  if(!db || !onlineMode) throw new Error('Login dan koneksi internet diperlukan untuk upload foto evidence.');
+  if(!db || !onlineMode || !currentUserId) throw new Error('Login dan koneksi internet diperlukan untuk upload foto evidence.');
   const blob=await (await fetch(dataUrl)).blob();
-  const fileName=`evidence/${Date.now()}-${crypto.randomUUID()}.jpg`;
+  const maxUploadBytes=5*1024*1024;
+  if(blob.size>maxUploadBytes) throw new Error('Foto hasil kompresi melebihi batas 5 MB.');
+  const fileName=`evidence/${currentUserId}/${Date.now()}-${crypto.randomUUID()}.jpg`;
   const {error}=await db.storage.from('audit-evidence').upload(fileName,blob,{contentType:'image/jpeg',upsert:false});
   if(error) throw error;
-  // Simpan path Storage, bukan public URL, agar format data siap untuk tahap
-  // berikutnya ketika bucket evidence diubah menjadi private.
+  // File berada di folder milik uploader; setelah terhubung ke audits,
+  // Storage policy melarang penghapusan melalui klien.
   return fileName;
 }
 
 async function cleanupUploadedEvidence(paths=[]){
-  const safePaths=[...new Set(paths.filter(path=>typeof path==='string' && path.startsWith('evidence/')))];
+  const ownerPrefix=currentUserId?`evidence/${currentUserId}/`:'';
+  const safePaths=[...new Set(paths.filter(path=>typeof path==='string' && ownerPrefix && path.startsWith(ownerPrefix)))];
   if(!safePaths.length || !db || !onlineMode) return;
   try{
     const {error}=await db.storage.from('audit-evidence').remove(safePaths);
@@ -2750,7 +2821,16 @@ $('installBtn').addEventListener('click',async()=>{ if(window.__deferredInstall)
 
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.__deferredInstall=e;$('installBtn').hidden=false;});
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
-window.addEventListener('online',async()=>{if(!onlineMode && cfg.SUPABASE_URL){const ok=await initDB();if(ok)await syncPending();renderAll();}});
+window.addEventListener('online',async()=>{
+  if(!cfg.SUPABASE_URL)return;
+  if(!onlineMode){
+    const ok=await initDB();
+    if(ok)await syncPending();
+  }else if(db){
+    await syncPending();
+  }
+  renderAll();
+});
 
 (async function boot(){
   showLoginScreen();
