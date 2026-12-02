@@ -77,9 +77,10 @@ It must be validated in the Development Supabase project before any production r
 
 Deploy the matching branch application only after all three migrations have
 been applied and verified in Development. The application now stores the
-uploaded Storage path, persists the session UUID before the RPC attempt, restores
-pending sessions after reload, and retries with the same payload. The service
-worker cache was bumped to `prolog-field-audit-v7-session-retry-safe`.
+uploaded Storage path, binds each pending queue to its creating user, persists
+the session UUID before the RPC attempt, restores pending sessions after reload,
+and retries with the same payload. The service
+worker cache was bumped to `prolog-field-audit-v8-account-scoped-audit-queue`.
 
 ### Mandatory Development checks
 
