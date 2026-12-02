@@ -152,7 +152,27 @@ with check (
   )
 );
 
--- No UPDATE or DELETE policy is added. Existing audits policies are untouched.
+-- SECURITY INVOKER RPC and app reads run with the authenticated caller's
+-- effective table privileges. Do not grant anon, UPDATE, or DELETE.
+grant select, insert on table public.audit_sessions to authenticated;
+
+-- audits is already in supabase_realtime. Add the new parent table only after
+-- it exists; keep the publication's existing event configuration unchanged.
+do $
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'audit_sessions'
+  ) then
+    alter publication supabase_realtime add table public.audit_sessions;
+  end if;
+end;
+$;
+
+-- No UPDATE or DELETE policy/privilege is added. Existing audits policies are untouched.
 -- App integration must insert audit_sessions first, then child audits using
 -- the returned session id as audit_group_id.
 
