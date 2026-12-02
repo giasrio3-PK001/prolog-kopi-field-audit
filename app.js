@@ -17,6 +17,8 @@ const state = {
   crewMasters: [],
   crewMasterError: '',
   audits: [],
+  auditSessions: [],
+  pendingAuditSessions: [],
   actions: [],
   sopProgress: [],
   roleChangeRequests: [],
@@ -113,11 +115,15 @@ function statusBadge(status){
 function persistLocal(){
   localStorage.setItem('pk_audits', JSON.stringify(state.audits));
   localStorage.setItem('pk_actions', JSON.stringify(state.actions));
+  localStorage.setItem('pk_audit_sessions_pending', JSON.stringify(state.pendingAuditSessions || []));
 }
 
 function seedLocal(){
   const la = JSON.parse(localStorage.getItem('pk_audits') || 'null');
   const lc = JSON.parse(localStorage.getItem('pk_actions') || 'null');
+  const lp = JSON.parse(localStorage.getItem('pk_audit_sessions_pending') || '[]');
+  state.pendingAuditSessions = Array.isArray(lp) ? lp : [];
+  state.auditSessions = [];
   state.audits = Array.isArray(la) ? la : (seed.audits||[]).map((x,i)=>({...x,id:'seed-a-'+i,created_at:new Date(`${x.audit_date}T${x.audit_time||'08:00:00'}`).toISOString()}));
   state.actions = Array.isArray(lc) ? lc : (seed.actions||[]).map((x,i)=>({...x,id:'seed-c-'+i,created_at:new Date(`${x.action_date||today()}T08:00:00`).toISOString()}));
   persistLocal();
@@ -228,6 +234,8 @@ if(crewMastersResult.error) console.warn('Crew master tidak dapat dibaca:', crew
 const audits = await db.from('audits').select('*').order('created_at',{ascending:false}).limit(1000);
 if(audits.error) throw new Error('AUDITS: ' + audits.error.message);
 
+const auditSessions = await db.from('audit_sessions').select('*').order('created_at',{ascending:false}).limit(1000);
+if(auditSessions.error) throw new Error('AUDIT_SESSIONS: ' + auditSessions.error.message);
 
 const actions = await db.from('coaching_actions').select('*').order('created_at',{ascending:false}).limit(500);
 if(actions.error) throw new Error('COACHING_ACTIONS: ' + actions.error.message);
@@ -247,6 +255,7 @@ if(actions.error) throw new Error('COACHING_ACTIONS: ' + actions.error.message);
       }));
     }
     state.audits = audits.data || [];
+    state.auditSessions = auditSessions.data || [];
     state.actions = actions.data || [];
     state.sopProgress = [];
     
@@ -483,6 +492,7 @@ function subscribeRealtime(){
   if(!db || realtimeChannel) return;
   realtimeChannel = db.channel('pk-live')
     .on('postgres_changes',{event:'*',schema:'public',table:'audits'},payload=>handleLive('audit',payload))
+    .on('postgres_changes',{event:'*',schema:'public',table:'audit_sessions'},payload=>handleLive('auditSession',payload))
     .on('postgres_changes',{event:'*',schema:'public',table:'coaching_actions'},payload=>handleLive('action',payload))
     .on('postgres_changes',{event:'*',schema:'public',table:'role_change_requests'},()=>loadRoleChangeRequests())
     .subscribe(status=>{
@@ -491,7 +501,7 @@ function subscribeRealtime(){
 }
 
 function handleLive(type,payload){
-  const arr = type==='audit' ? state.audits : state.actions;
+  const arr = type==='audit' ? state.audits : type==='auditSession' ? state.auditSessions : state.actions;
   const id = (payload.new || payload.old || {}).id;
   const i = arr.findIndex(x=>x.id===id);
   if(payload.eventType==='DELETE'){ if(i>=0) arr.splice(i,1); }
@@ -533,6 +543,25 @@ async function saveAction(record){
 
 async function syncPending(){
   if(!onlineMode || !db) return;
+  for(const queued of [...(state.pendingAuditSessions||[])]){
+    try{
+      const session={...queued.session};
+      const indicators=queued.indicators.map(row=>({...row}));
+      for(const row of indicators){
+        const localUrls=Array.isArray(row.evidence_urls)?row.evidence_urls:[];
+        const uploaded=[];
+        for(const url of localUrls)uploaded.push(typeof url==='string'&&url.startsWith('data:image/')?await uploadEvidence(url):url);
+        row.evidence_urls=uploaded;row.evidence_url=uploaded[0]||null;
+      }
+      const {data,error}=await db.rpc('create_audit_session_with_indicators',{p_session:session,p_indicators:indicators});
+      if(error)throw error;
+      const result=typeof data==='string'?JSON.parse(data):data;
+      if(!result?.session?.id||!Array.isArray(result.indicators))throw new Error('Format hasil sinkronisasi sesi tidak valid.');
+      state.auditSessions=[result.session,...state.auditSessions.filter(x=>x.id!==result.session.id)];
+      state.audits=result.indicators.concat(state.audits.filter(x=>x.audit_group_id!==result.session.id));
+      state.pendingAuditSessions=state.pendingAuditSessions.filter(x=>x.session.id!==session.id);
+    }catch(err){console.warn('Sync sesi audit tertunda:',err?.message||err);}
+  }
   for(const item of state.audits.filter(x=>x._pending)){
     try{
       const copy = {...item}; delete copy._pending; delete copy.id; delete copy.created_at;
@@ -696,63 +725,87 @@ function recordsAuditFromForm(){
   const cards=[...document.querySelectorAll('#indicatorAuditList .indicator-audit-card')];
   const indicators=state.indicators.filter(i=>i.sop_code===sop);
   const scores=cards.map(card=>Number(card.querySelector('.score-btn.active')?.dataset.score||0));
-  if(!outlet||!crewId||!crew||!sop||!indicators.length||scores.some(s=>s!==0&&(s<1||s>5))||!scores.some(s=>s>=1&&s<=5))return [];
+  if(!outlet||!crewId||!crew||!sop||!indicators.length||scores.some(s=>s!==0&&(s<1||s>5))||!scores.some(s=>s>=1&&s<=5))return null;
   const sessionId=crypto.randomUUID();
   const recurring=currentRecurring(outlet,crew,sop);
-  return indicators.map((item,idx)=>{
+  const diagnosisType=$('diagnosisType').value;
+  const session={
+    id:sessionId,audit_date:$('auditDate').value,audit_time:$('auditTime').value,
+    outlet,crew_id:selectedCrew.crew_id,crew,position:$('position').value,shift:$('shift').value,
+    sop_code:sop,auditor:$('auditor').value,
+    main_finding:$('finding').value,main_root_cause:$('rootCause').value,
+    main_root_cause_detail:$('rootCauseDetail').value,main_diagnosis_type:diagnosisType,
+    main_action:$('action').value,main_pic:$('picAction').value,
+    main_due_date:$('dueDate').value,main_follow_up:$('followUp').value,
+    priority:scores.some(x=>x<=2)?'HIGH':scores.some(x=>x===3)?'MEDIUM':'LOW',record_origin:'APP'
+  };
+  const rows=indicators.map((item,idx)=>{
     const score=scores[idx];
     if(score===0)return null;
+    const card=cards[idx];
+    const value=key=>card?.querySelector('[data-indicator-field="'+key+'"]')?.value?.trim()||'';
+    const indicatorDiagnosis=value('diagnosis_type');
     return {
-      audit_group_id:sessionId,
-      crew_id:selectedCrew.crew_id,
-      audit_date:$('auditDate').value,audit_time:$('auditTime').value,
-      outlet,crew,position:$('position').value,shift:$('shift').value,sop_code:sop,indicator:item.indicator,score,
+      audit_group_id:sessionId,crew_id:selectedCrew.crew_id,audit_date:session.audit_date,audit_time:session.audit_time,
+      outlet,crew,position:session.position,shift:session.shift,sop_code:sop,indicator:item.indicator,score,
       status:statusFor(score),diagnosis:score>=4?'Standar terpenuhi':score===3?'Belum konsisten — perlu coaching':'Tidak memenuhi standar — perlu perbaikan segera',
       risk_level:riskFor(score),needs_coaching:coachingFor(score),recommendation:recommendationFor(score),
-      finding:$('finding').value,action:$('action').value,pic_action:$('picAction').value,due_date:$('dueDate').value,
-      follow_up:$('followUp').value,auditor:$('auditor').value,root_cause:$('rootCause').value,
-      root_cause_detail:$('rootCauseDetail').value,diagnosis_type:$('diagnosisType').value,recurring_issue:recurring,
+      finding:value('finding'),action:value('action'),pic_action:value('pic_action'),due_date:value('due_date'),
+      follow_up:value('follow_up'),auditor:session.auditor,root_cause:value('root_cause'),
+      root_cause_detail:value('root_cause_detail'),diagnosis_type:indicatorDiagnosis,recurring_issue:recurring,
       early_warning:earlyWarningFor(score,recurring),priority:score<=2?'HIGH':score===3?'MEDIUM':'LOW',
-      scope:$('diagnosisType').value==='Outlet Pattern'?'Outlet-wide':$('diagnosisType').value==='Area-wide'?'Area-wide':'Individual',
+      scope:(indicatorDiagnosis||diagnosisType)==='Outlet Pattern'?'Outlet-wide':(indicatorDiagnosis||diagnosisType)==='Area-wide'?'Area-wide':'Individual',
       review_status:score<=3?'OPEN':'MONITOR',evidence_url:null,evidence_urls:[],_indicatorIndex:idx
     };
   }).filter(Boolean);
+  return {session,indicators:rows};
 }
 $('auditForm').addEventListener('submit',async e=>{
   e.preventDefault();
+  const btn=e.submitter || e.target.querySelector('[type="submit"]');
+  if(btn)btn.disabled=true;
   try{
-    const records=recordsAuditFromForm();
-    if(!records.length){showToast('Lengkapi identitas dan nilai minimal satu indikator SOP.');return;}
-
+    const payload=recordsAuditFromForm();
+    if(!payload){showToast('Lengkapi identitas dan nilai minimal satu indikator SOP.');return;}
+    const records=payload.indicators;
     const selectedIndexes=new Set(records.map(r=>r._indicatorIndex));
     for(const [idx,photos] of pendingEvidenceByIndicator.entries()){
       if(photos.length && !selectedIndexes.has(Number(idx))){
-        showToast('Pilih nilai indikator yang memiliki foto evidence sebelum menyimpan.');
-        return;
+        showToast('Pilih nilai indikator yang memiliki foto evidence sebelum menyimpan.');return;
       }
     }
     if(!onlineMode && Array.from(pendingEvidenceByIndicator.values()).some(list=>list.length)){
-      showToast('Foto evidence memerlukan koneksi internet. Audit tanpa foto tetap bisa disimpan offline.');
-      return;
+      showToast('Foto evidence memerlukan koneksi internet. Audit tanpa foto tetap bisa disimpan offline.');return;
     }
-
     for(const rec of records){
-      const photos=pendingEvidenceByIndicator.get(String(rec._indicatorIndex)) || pendingEvidenceByIndicator.get(rec._indicatorIndex) || [];
+      const photos=pendingEvidenceByIndicator.get(String(rec._indicatorIndex)) || [];
       const urls=[];
-      if(onlineMode){
-        for(const dataUrl of photos) urls.push(await uploadEvidence(dataUrl));
-      }else{
-        urls.push(...photos);
-      }
-      rec.evidence_urls=urls;
-      rec.evidence_url=urls[0] || null; // backward compatibility with older app versions
-      delete rec._indicatorIndex;
-      await saveAudit(rec);
+      if(onlineMode)for(const dataUrl of photos)urls.push(await uploadEvidence(dataUrl));
+      rec.evidence_urls=urls;rec.evidence_url=urls[0]||null;delete rec._indicatorIndex;
+    }
+    const queueItem={session:payload.session,indicators:records};
+    if(onlineMode){
+      const {data,error}=await db.rpc('create_audit_session_with_indicators',{
+        p_session:queueItem.session,p_indicators:queueItem.indicators
+      });
+      if(error)throw error;
+      const result=typeof data==='string'?JSON.parse(data):data;
+      if(!result?.session?.id||!Array.isArray(result.indicators))throw new Error('RPC mengembalikan format data yang tidak dikenali.');
+      state.auditSessions.unshift(result.session);
+      state.auditSessions=state.auditSessions.filter((x,i,a)=>a.findIndex(y=>y.id===x.id)===i);
+      state.audits=result.indicators.concat(state.audits.filter(x=>x.audit_group_id!==result.session.id));
+      showToast(result.already_saved?'Audit sudah tersimpan sebelumnya.':'Sesi audit dan '+result.indicator_count+' indikator berhasil disimpan.');
+    }else{
+      state.pendingAuditSessions.push(queueItem);
+      state.auditSessions.unshift({...queueItem.session,_pending:true});
+      state.audits=records.map((r,i)=>({...r,id:'local-'+payload.session.id+'-'+i,created_at:new Date().toISOString(),_pendingSession:true})).concat(state.audits);
+      persistLocal();
+      showToast('Sesi audit tersimpan offline dan menunggu sinkronisasi.');
     }
     await syncPending();
-    showToast(`${records.length} indikator berhasil disimpan`);
-    e.target.reset();initFormDefaults();initLookups();pendingEvidenceByIndicator.clear();activeEvidenceSop='';renderAll();
+    e.target.reset();initFormDefaults();initLookups();pendingEvidenceByIndicator.clear();activeEvidenceSop='';persistLocal();renderAll();
   }catch(err){console.error(err);showToast('Gagal menyimpan audit: '+(err.message||'error'));}
+  finally{if(btn)btn.disabled=false;}
 });
 
 $('coachingForm').addEventListener('submit',async e=>{
