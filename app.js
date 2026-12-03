@@ -2959,8 +2959,13 @@ function renderRoleChangeRequests(){
 function sopProgressIsManagementViewer(){
   return ['GM','OM','HR'].includes(currentRole);
 }
+const SOP_PROGRESS_EXCLUDED_OUTLETS = new Set(['outlet tes 001']);
 function sopProgressOutlets(){
-  const active=(state.outlets||[]).filter(o=>String(o.status||'ACTIVE').toUpperCase()==='ACTIVE');
+  // Exclusion is scoped only to SOP Progress; the outlet remains active in master data.
+  const active=(state.outlets||[]).filter(o=>
+    String(o.status||'ACTIVE').toUpperCase()==='ACTIVE' &&
+    !SOP_PROGRESS_EXCLUDED_OUTLETS.has(norm(o.name))
+  );
   if(['HEADBAR','SPV_AREA'].includes(currentRole)){
     const allowed=new Set(Array.from(currentUserOutletNames).map(norm));
     return active.filter(o=>allowed.has(norm(o.name)));
