@@ -197,149 +197,176 @@ function rebuildSopProgress(){
   state.sopProgress = Array.from(map.values()).sort((a,b)=>a.sop_code.localeCompare(b.sop_code));
 }
 
+function setLoginProgress(message){
+  const box=$('authError');
+  if(box){
+    box.textContent=message;
+    box.style.display='block';
+  }
+  console.info('[Field Audit login]',message);
+}
+
+function withTimeout(promise,label,timeoutMs=18000){
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(new Error(label+' timeout setelah '+Math.round(timeoutMs/1000)+' detik. Periksa koneksi atau respons Data API.')),timeoutMs);
+    Promise.resolve(promise).then(
+      value=>{clearTimeout(timer);resolve(value);},
+      error=>{clearTimeout(timer);reject(error);}
+    );
+  });
+}
+
+async function checkedQuery(query,label,timeoutMs=18000){
+  const result=await withTimeout(query,label,timeoutMs);
+  if(result?.error) throw new Error(label+': '+result.error.message);
+  return result || {data:[]};
+}
+
 async function initDB(){
   restorePendingAuditSessions();
   if(cfg.FORCE_LOCAL || !cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) return false;
 
-  
-try{
-  if(!db){
-    const mod = await import(
-      'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'
-    );
+  try{
+    if(!db){
+      setLoginProgress('Menghubungkan ke Supabase…');
+      const mod=await withTimeout(
+        import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'),
+        'Memuat Supabase client',
+        18000
+      );
+      db=mod.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY,{
+        auth:{persistSession:true,autoRefreshToken:true}
+      });
+    }
 
-    db = mod.createClient(
-      cfg.SUPABASE_URL,
-      cfg.SUPABASE_ANON_KEY,
-      {
-        auth:{
-          persistSession:true,
-          autoRefreshToken:true
-        }
-      }
-    );
-  }
-
-    const {data:{session}} = await db.auth.getSession();
-
-
+    setLoginProgress('Memeriksa sesi akun…');
+    const sessionResult=await withTimeout(db.auth.getSession(),'Memeriksa sesi akun',12000);
+    const session=sessionResult?.data?.session;
     if(!session?.user){
-      onlineMode = false;
-      showLoginScreen();
+      onlineMode=false;
+      showLoginScreen('Sesi login tidak ditemukan. Silakan login kembali.');
       return false;
     }
-    currentUserEmail = session.user.email || '';
-    currentUserId = session.user.id || '';
 
-    // Role and outlet scope come from Supabase records, not hard-coded email addresses.
-    const roleResult = await db.from('user_roles').select('role').eq('user_id', session.user.id);
-    if(roleResult.error) throw new Error('USER ROLE: ' + roleResult.error.message);
-    currentRole = resolveRole((roleResult.data || []).map(row => row.role));
-    if(currentRole === 'UNKNOWN') throw new Error('Akun belum memiliki role aktif yang dikenali. Hubungi GM.');
+    currentUserEmail=session.user.email||'';
+    currentUserId=session.user.id||'';
 
-    const outletAccessResult = await db.from('outlet_access_assignments')
-      .select('outlet')
-      .eq('user_id', session.user.id)
-      .eq('is_active', true);
-    if(outletAccessResult.error) throw new Error('OUTLET ACCESS: ' + outletAccessResult.error.message);
-    const activeOutletAssignments = outletAccessResult.data || [];
-    currentUserOutletNames = new Set(activeOutletAssignments.map(row => String(row.outlet || '').trim()).filter(Boolean));
+    setLoginProgress('Memeriksa role dan akses outlet…');
+    const [roleResult,outletAccessResult]=await Promise.all([
+      checkedQuery(db.from('user_roles').select('role').eq('user_id',session.user.id),'USER ROLE',15000),
+      checkedQuery(
+        db.from('outlet_access_assignments').select('outlet').eq('user_id',session.user.id).eq('is_active',true),
+        'OUTLET ACCESS',
+        15000
+      )
+    ]);
 
-    // Satu akun Headbar harus memiliki tepat satu baris assignment aktif ke satu outlet.
-    // Gagal tertutup jika mapping tidak ada atau ganda.
-    if(currentRole === 'HEADBAR' && (activeOutletAssignments.length !== 1 || currentUserOutletNames.size !== 1)){
+    currentRole=resolveRole((roleResult.data||[]).map(row=>row.role));
+    if(currentRole==='UNKNOWN') throw new Error('Akun belum memiliki role aktif yang dikenali. Hubungi GM.');
+
+    const activeOutletAssignments=outletAccessResult.data||[];
+    currentUserOutletNames=new Set(activeOutletAssignments.map(row=>String(row.outlet||'').trim()).filter(Boolean));
+    if(currentRole==='HEADBAR' && (activeOutletAssignments.length!==1 || currentUserOutletNames.size!==1)){
       throw new Error('Akun Headbar harus memiliki tepat satu outlet assignment aktif. Hubungi GM.');
     }
-
     applyRoleAccess();
 
-const sops = await db.from('sops').select('*').order('code');
-if(sops.error) throw new Error('SOP: ' + sops.error.message);
+    setLoginProgress('Memuat data operasional inti…');
+    let outletsQuery=db.from('outlets').select('*');
+    if(!isManagementRole()){
+      const allowedOutlets=Array.from(currentUserOutletNames);
+      outletsQuery=allowedOutlets.length
+        ? outletsQuery.in('name',allowedOutlets)
+        : outletsQuery.eq('name','__NO_ASSIGNED_OUTLET__');
+    }
 
+    // These tables are the minimum required to render the operational dashboard.
+    // Fetch them concurrently and fail with the exact source label if one is unavailable.
+    const [
+      sops,indicators,outlets,crews,audits,auditSessions,actions,
+      crewMastersResult,sopImplementationResult,sopImplementationHistoryResult
+    ]=await Promise.all([
+      checkedQuery(db.from('sops').select('*').order('code'),'SOP'),
+      checkedQuery(db.from('indicators').select('*').order('sop_code').order('id'),'INDICATORS'),
+      checkedQuery(outletsQuery.order('name'),'OUTLETS'),
+      checkedQuery(db.from('current_crew_assignments').select('*').order('crew_id'),'CREWS'),
+      checkedQuery(db.from('audits').select('*').order('created_at',{ascending:false}).limit(1000),'AUDITS'),
+      checkedQuery(db.from('audit_sessions').select('*').order('created_at',{ascending:false}).limit(1000),'AUDIT_SESSIONS'),
+      checkedQuery(db.from('coaching_actions').select('*').order('created_at',{ascending:false}).limit(500),'COACHING_ACTIONS'),
+      checkedQuery(db.from('crews').select('*').order('crew_id'),'CREW MASTER',12000)
+        .catch(error=>({data:[],error:{message:error.message}})),
+      checkedQuery(db.from('sop_implementation_progress').select('*').order('updated_at',{ascending:false}),'SOP IMPLEMENTATION',12000)
+        .catch(error=>({data:[],error:{message:error.message}})),
+      checkedQuery(db.from('sop_implementation_progress_history').select('*').order('created_at',{ascending:false}).limit(100),'SOP IMPLEMENTATION HISTORY',12000)
+        .catch(error=>({data:[],error:{message:error.message}}))
+    ]);
 
-const indicators = await db.from('indicators').select('*').order('sop_code').order('id');
-if(indicators.error) throw new Error('INDICATORS: ' + indicators.error.message);
+    if(currentRole==='HEADBAR' && (outlets.data||[]).length!==1){
+      throw new Error('Outlet assignment Headbar tidak cocok dengan data outlet aktif. Hubungi GM.');
+    }
 
-
-let outletsQuery = db.from('outlets').select('*');
-if(!isManagementRole()){
-  const allowedOutlets = Array.from(currentUserOutletNames);
-  outletsQuery = allowedOutlets.length
-    ? outletsQuery.in('name', allowedOutlets)
-    : outletsQuery.eq('name', '__NO_ASSIGNED_OUTLET__');
-}
-const outlets = await outletsQuery.order('name');
-if(outlets.error) throw new Error('OUTLETS: ' + outlets.error.message);
-if(currentRole === 'HEADBAR' && (outlets.data || []).length !== 1){
-  throw new Error('Outlet assignment Headbar tidak cocok dengan data outlet aktif. Hubungi GM.');
-}
-
-
-const crews = await db.from('current_crew_assignments').select('*').order('crew_id');
-if(crews.error) throw new Error('CREWS: ' + crews.error.message);
-
-// Data master dibaca terpisah agar crew nonaktif juga bisa ditampilkan.
-// Jika SELECT tabel master dibatasi policy, aplikasi utama tetap bisa berjalan.
-const crewMastersResult = await db.from('crews').select('*').order('crew_id');
-if(crewMastersResult.error) console.warn('Crew master tidak dapat dibaca:', crewMastersResult.error.message);
-
-
-const audits = await db.from('audits').select('*').order('created_at',{ascending:false}).limit(1000);
-if(audits.error) throw new Error('AUDITS: ' + audits.error.message);
-
-const auditSessions = await db.from('audit_sessions').select('*').order('created_at',{ascending:false}).limit(1000);
-if(auditSessions.error) throw new Error('AUDIT_SESSIONS: ' + auditSessions.error.message);
-
-const actions = await db.from('coaching_actions').select('*').order('created_at',{ascending:false}).limit(500);
-if(actions.error) throw new Error('COACHING_ACTIONS: ' + actions.error.message);
-
-const sopImplementation = await db.from('sop_implementation_progress').select('*').order('updated_at',{ascending:false});
-if(sopImplementation.error) throw new Error('SOP IMPLEMENTATION: ' + sopImplementation.error.message);
-const sopImplementationHistory = await db.from('sop_implementation_progress_history').select('*').order('created_at',{ascending:false}).limit(100);
-if(sopImplementationHistory.error) throw new Error('SOP IMPLEMENTATION HISTORY: ' + sopImplementationHistory.error.message);
-    
-    state.sops = sops.data || [];
-    state.indicators = indicators.data || [];
-    state.outlets = scopeOutletsForCurrentUser(outlets.data || []);
-    state.crews = crews.data || [];
-    state.crewMasterError = crewMastersResult.error?.message || '';
-    state.crewMasters = crewMastersResult.data || [];
+    state.sops=sops.data||[];
+    state.indicators=indicators.data||[];
+    state.outlets=scopeOutletsForCurrentUser(outlets.data||[]);
+    state.crews=crews.data||[];
+    state.crewMasterError=crewMastersResult.error?.message||'';
+    state.crewMasters=crewMastersResult.data||[];
     if(!state.crewMasters.length && state.crews.length){
-      if(!state.crewMasterError) state.crewMasterError = 'Tabel crews tidak mengembalikan baris master; daftar aktif diturunkan dari current_crew_assignments.';
-      state.crewMasters = state.crews.map(c => ({
-        crew_id:c.crew_id, name:c.name,
-        position:c.master_position || c.assignment_position || c.position || 'Staff',
-        status:c.master_status || 'Aktif'
+      if(!state.crewMasterError) state.crewMasterError='Tabel crews tidak mengembalikan baris master; daftar aktif diturunkan dari current_crew_assignments.';
+      state.crewMasters=state.crews.map(c=>({
+        crew_id:c.crew_id,
+        name:c.name,
+        position:c.master_position||c.assignment_position||c.position||'Staff',
+        status:c.master_status||'Aktif'
       }));
     }
-    state.audits = audits.data || [];
-    state.auditSessions = auditSessions.data || [];
-    state.actions = actions.data || [];
-    state.sopImplementationProgress = sopImplementation.data || [];
-    state.sopImplementationHistory = sopImplementationHistory.data || [];
+    state.audits=audits.data||[];
+    state.auditSessions=auditSessions.data||[];
+    state.actions=actions.data||[];
+    state.sopImplementationProgress=sopImplementationResult.data||[];
+    state.sopImplementationHistory=sopImplementationHistoryResult.data||[];
+    if(crewMastersResult.error) console.warn('Crew master tidak dapat dibaca:',crewMastersResult.error.message);
+    if(sopImplementationResult.error) console.warn('SOP Implementation belum dimuat:',sopImplementationResult.error.message);
+    if(sopImplementationHistoryResult.error) console.warn('SOP Implementation History belum dimuat:',sopImplementationHistoryResult.error.message);
+
     mergePendingAuditSessionsIntoHistory();
-    state.sopProgress = [];
-    
+    state.sopProgress=[];
     if(!state.sopProgress.length) rebuildSopProgress();
     initLookups();
-    state.lastSync = new Date();
-    onlineMode = true;
-    await loadRoleRequestCrews();
-    await loadRoleChangeRequests();
-    if(canViewAccountRoleManagement()) await loadAccountRoleManagement();
-    await loadCrewKpi();
+    state.lastSync=new Date();
+    onlineMode=true;
 
+    // Complete login as soon as identity, access scope, and operational core data are ready.
+    // Ancillary modules must never keep the login overlay open.
+    renderAll();
     hideLoginScreen();
+    setConnection('• Realtime aktif','connection');
     subscribeRealtime();
+
+    // Load role requests, account administration, and KPI in the background.
+    // Failures here are isolated to their own panels and cannot block sign-in.
+    const backgroundTasks=[
+      ['Daftar crew pengajuan',()=>loadRoleRequestCrews()],
+      ['Riwayat perubahan jabatan',()=>loadRoleChangeRequests()],
+      ...(canViewAccountRoleManagement()?[['Role Management',()=>loadAccountRoleManagement()]]:[]),
+      ['KPI dan evaluasi crew',()=>loadCrewKpi()]
+    ];
+    void Promise.allSettled(backgroundTasks.map(async([label,task])=>{
+      try{
+        await withTimeout(Promise.resolve().then(task),label,15000);
+      }catch(error){
+        console.warn(label+' belum selesai dimuat:',error?.message||error);
+      }
+    }));
 
     return true;
   }catch(err){
-  console.warn('Supabase init gagal.', err);
-  onlineMode = false;
-  setConnection('• Koneksi Supabase gagal','connection');
-  showLoginScreen('Supabase error: ' + (err?.message || String(err)));
-  return false;
-   }
+    console.warn('Supabase init gagal.',err);
+    onlineMode=false;
+    setConnection('• Koneksi Supabase gagal','connection');
+    showLoginScreen('Supabase error: '+(err?.message||String(err)));
+    return false;
+  }
 }
 
 function showWelcomePopup(email=''){
