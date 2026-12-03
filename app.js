@@ -1984,7 +1984,8 @@ function renderMasterCrews(){
   list.innerHTML = sourceWarning + rows.map(c => {
     const statusText = c.hasAssignment ? 'AKTIF' : c.active ? 'AKTIF · BELUM ADA PENEMPATAN' : 'NONAKTIF';
     const status = c.hasAssignment ? statusBadge('ACTIVE') : c.active ? statusBadge('MONITOR') : statusBadge('INACTIVE');
-    let actions = `<button type="button" class="ghost-btn" data-crew-edit="${esc(c.crew_id)}">Edit Nama</button>`;
+    let actions = `<button type="button" class="ghost-btn" data-crew-edit="${esc(c.crew_id)}">Edit Nama</button>
+      <button type="button" class="ghost-btn" data-crew-history="${esc(c.crew_id)}">Riwayat Penempatan</button>`;
     if(c.hasAssignment){
       actions += ` <button type="button" class="ghost-btn" data-crew-roll="${esc(c.crew_id)}">Pindah Outlet</button>
         <button type="button" class="danger-btn small-btn" data-crew-deactivate="${esc(c.crew_id)}">Nonaktifkan</button>`;
@@ -1994,7 +1995,9 @@ function renderMasterCrews(){
     return `<article class="master-row"><div class="master-row-copy"><div class="master-row-title">${esc(c.name)} <span class="master-id">${esc(c.crew_id)}</span></div>
       <div class="master-row-sub">${esc(c.outlet||'Belum ada outlet')} · ${esc(c.position||'Staff')}</div>
       <div class="master-row-meta">${status}<span class="master-status-text">${esc(statusText)}</span></div></div>
-      <div class="master-row-actions">${actions}</div></article>`;
+      <div class="master-row-actions">${actions}</div>
+      <div class="crew-history-panel" data-crew-history-panel="${esc(c.crew_id)}" hidden style="grid-column:1/-1;margin-top:12px;padding:14px;border:1px solid #e4e7ec;border-radius:12px;background:#f9fafb"></div>
+      </article>`;
   }).join('') || '<div class="empty">Crew tidak ditemukan untuk filter ini.</div>';
 
   const current = crewMasterRows().filter(c=>c.hasAssignment);
@@ -3226,6 +3229,42 @@ $('masterCrewForm').addEventListener('submit',async e=>{
 $('masterCrewSearch').addEventListener('input',renderMasterCrews);
 $('masterCrewStatusFilter').addEventListener('change',renderMasterCrews);
 $('masterCrewList').addEventListener('click',async e=>{
+  const historyButton=e.target.closest('[data-crew-history]');
+  if(historyButton){
+    const crewId=historyButton.dataset.crewHistory;
+    const card=historyButton.closest('.master-row');
+    const panel=card?.querySelector('[data-crew-history-panel]');
+    if(!panel)return;
+    if(!panel.hidden){panel.hidden=true;historyButton.textContent='Riwayat Penempatan';return;}
+    if(!db || !onlineMode){showToast('Koneksi Supabase diperlukan untuk membaca riwayat.');return;}
+    historyButton.disabled=true;
+    historyButton.textContent='Memuat riwayat…';
+    try{
+      const {data,error}=await db.from('crew_assignments').select('outlet,position,start_date,end_date,status,notes,assignment_type,created_at').eq('crew_id',crewId).order('start_date',{ascending:false}).order('created_at',{ascending:false});
+      if(error)throw error;
+      const rows=Array.isArray(data)?data:[];
+      const fmt=value=>{
+        if(!value)return 'Sekarang';
+        const m=String(value).match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+        return m?m[3]+'/'+m[2]+'/'+m[1]:esc(value);
+      };
+      panel.innerHTML=rows.length?'<div style="font-weight:800;margin-bottom:10px">Riwayat Penempatan · '+esc(crewId)+'</div>'+rows.map((r,index)=>`<div style="padding:10px 0;border-top:1px solid #e4e7ec">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>${esc(r.outlet)}</strong><span>· ${esc(r.position)}</span><span class="badge ${r.status==='ACTIVE'?'ok':'neutral'}">${esc(r.status==='ACTIVE'?'AKTIF':r.status==='ENDED'?'SELESAI':r.status)}</span></div>
+        <div class="master-note" style="margin-top:4px">${fmt(r.start_date)} — ${fmt(r.end_date)}</div>
+        ${r.assignment_type?`<div class="master-note">Jenis: ${esc(r.assignment_type)}</div>`:''}
+        ${r.notes?`<div class="master-note">Catatan: ${esc(r.notes)}</div>`:''}
+      </div>`).join(''):'<div class="empty">Belum ada riwayat penempatan untuk crew ini.</div>';
+      panel.hidden=false;
+      historyButton.textContent='Tutup Riwayat';
+    }catch(err){
+      showToast('Gagal memuat riwayat: '+(err?.message||'error'));
+      panel.innerHTML='<div class="empty">Riwayat gagal dimuat. Periksa izin akses database.</div>';
+      panel.hidden=false;
+    }finally{
+      historyButton.disabled=false;
+    }
+    return;
+  }
   const edit=e.target.closest('[data-crew-edit]');
   if(edit){startCrewEdit(edit.dataset.crewEdit);return;}
   const roll=e.target.closest('[data-crew-roll]');
