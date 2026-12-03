@@ -61,12 +61,14 @@ function scopeOutletsForCurrentUser(outlets=[]){
   return outlets.filter(outlet => allowedNames.has(norm(outlet.name)));
 }
 function canManageAccountRoles(role=currentRole){ return ['GM','OM','HR'].includes(role); }
+function canViewAccountRoleManagement(role=currentRole){ return ['GM','OM','HR','SPV_AREA'].includes(role); }
+function canSubmitAccountRoleChange(role=currentRole){ return ['GM','OM','HR','SPV_AREA'].includes(role); }
 function allowedTabsForRole(role){
   // Headbar / Outlet Leader shares one role and cannot access management accounts.
   if(role==='HEADBAR') return ['dashboard','audit','rolechange'];
   if(role==='UNKNOWN') return ['dashboard','audit'];
   const tabs=['dashboard','audit','sop','coaching','performance','master','rolechange'];
-  if(canManageAccountRoles(role)) tabs.push('accountmanagement');
+  if(canViewAccountRoleManagement(role)) tabs.push('accountmanagement');
   return tabs;
 }
 function applyRoleAccess(){
@@ -313,7 +315,7 @@ if(actions.error) throw new Error('COACHING_ACTIONS: ' + actions.error.message);
     onlineMode = true;
     await loadRoleRequestCrews();
     await loadRoleChangeRequests();
-    if(canManageAccountRoles()) await loadAccountRoleManagement();
+    if(canViewAccountRoleManagement()) await loadAccountRoleManagement();
     await loadCrewKpi();
 
     hideLoginScreen();
@@ -545,7 +547,7 @@ function subscribeRealtime(){
     .on('postgres_changes',{event:'*',schema:'public',table:'audit_sessions'},payload=>handleLive('auditSession',payload))
     .on('postgres_changes',{event:'*',schema:'public',table:'coaching_actions'},payload=>handleLive('action',payload))
     .on('postgres_changes',{event:'*',schema:'public',table:'role_change_requests'},()=>loadRoleChangeRequests())
-    .on('postgres_changes',{event:'*',schema:'public',table:'account_role_change_requests'},()=>{if(canManageAccountRoles())loadAccountRoleManagement();})
+    .on('postgres_changes',{event:'*',schema:'public',table:'account_role_change_requests'},()=>{if(canViewAccountRoleManagement())loadAccountRoleManagement();})
     .on('postgres_changes',{event:'*',schema:'public',table:'user_roles',filter:'user_id=eq.'+currentUserId},()=>refreshCurrentUserRole())
     .subscribe(status=>{
       if(status==='SUBSCRIBED') setConnection('● Realtime aktif','connection realtime');
@@ -2544,7 +2546,7 @@ function formatAccountDate(value){
   return Number.isNaN(date.getTime())?'-':date.toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'})+' WIB';
 }
 async function loadAccountRoleManagement(){
-  if(!db || !onlineMode || !currentUserId || !canManageAccountRoles())return;
+  if(!db || !onlineMode || !currentUserId || !canViewAccountRoleManagement())return;
   try{
     const [accountsResult,requestsResult]=await Promise.all([
       db.rpc('list_account_role_management'),
@@ -2564,10 +2566,16 @@ async function loadAccountRoleManagement(){
   renderAccountRoleManagement();
 }
 function renderAccountRoleManagement(){
-  if(!canManageAccountRoles())return;
+  if(!canViewAccountRoleManagement())return;
   const accountsHost=$('accountRoleAccountList');
   const requestsHost=$('accountRoleRequestList');
   const targetSelect=$('accountRoleTarget');
+  const requestedRoleSelect=$('accountRoleRequested');
+  const requestForm=$('accountRoleRequestForm');
+  const requestFormSection=requestForm?.closest('section');
+  const isSpvArea=currentRole==='SPV_AREA';
+  const canSubmit=canSubmitAccountRoleChange();
+  if(requestFormSection)requestFormSection.hidden=!canSubmit;
   if(!accountsHost||!requestsHost||!targetSelect)return;
   if(state.accountRoleError){
     accountsHost.innerHTML='<div class="empty">Data akun belum dapat dimuat: '+esc(state.accountRoleError)+'</div>';
@@ -2579,20 +2587,31 @@ function renderAccountRoleManagement(){
 
   const previousTarget=targetSelect.value;
   const accounts=state.accountRoleAccounts||[];
-  accountsHost.innerHTML=accounts.map(account=>{
+  const visibleAccounts=isSpvArea?accounts.filter(account=>norm(account.account_role)==='headbar'):accounts;
+  accountsHost.innerHTML=visibleAccounts.map(account=>{
     const status=String(account.account_status||'ACTIVE').toUpperCase();
     const lastLogin=account.last_sign_in_at?formatAccountDate(account.last_sign_in_at):'Belum pernah login';
     const role=accountRoleLabel(account.account_role);
     return '<article class="account-role-card"><div class="account-role-card-head"><strong>'+esc(account.email||'Email tidak tersedia')+'</strong>'+statusBadge(status)+'</div><div class="account-role-current"><span>Role saat ini</span><strong>'+esc(role)+'</strong></div><div class="account-role-meta">Login terakhir: '+esc(lastLogin)+'</div></article>';
-  }).join('')||'<div class="empty">Belum ada akun yang terdaftar.</div>';
+  }).join('')||(isSpvArea?'<div class="empty">Belum ada akun Headbar yang dapat diajukan.</div>':'<div class="empty">Belum ada akun yang terdaftar.</div>');
 
-  const targets=accounts.filter(account=>String(account.user_id)!==String(currentUserId));
+  const targets=accounts.filter(account=>String(account.user_id)!==String(currentUserId) && (!isSpvArea || norm(account.account_role)==='headbar'));
   targetSelect.innerHTML='<option value="">Pilih akun yang akan diberi role</option>'+targets.map(account=>
     '<option value="'+esc(account.user_id)+'">'+esc(account.email||account.user_id)+' · '+esc(accountRoleLabel(account.account_role))+'</option>'
   ).join('');
-  targetSelect.disabled=targets.length===0;
+  targetSelect.disabled=!canSubmit || targets.length===0;
   if(targets.some(account=>String(account.user_id)===previousTarget))targetSelect.value=previousTarget;
-
+  if(requestedRoleSelect){
+    const oldRole=requestedRoleSelect.value;
+    const roleChoices=isSpvArea?[['spv_area','SPV Area']]:[['gm','GM'],['om','OM'],['spv_area','SPV Area'],['hr','HR'],['headbar','Headbar / Outlet Leader']];
+    requestedRoleSelect.innerHTML='<option value="">Pilih role tujuan</option>'+roleChoices.map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join('');
+    if(roleChoices.some(([value])=>value===oldRole))requestedRoleSelect.value=oldRole;
+    requestedRoleSelect.disabled=!canSubmit;
+  }
+  const requestIntro=$('accountRoleRequestIntro');
+  if(requestIntro)requestIntro.textContent=isSpvArea
+    ? 'SPV Area hanya dapat mengajukan perubahan akun Headbar menjadi SPV Area. Semua perubahan wajib menunggu persetujuan GM.'
+    : 'GM, OM, dan HR dapat mengajukan pemberian atau perubahan role. Semua perubahan wajib menunggu persetujuan GM.';
   const requests=state.accountRoleRequests||[];
   requestsHost.innerHTML=requests.map(request=>{
     const pending=norm(request.status)==='pending';
@@ -2626,7 +2645,7 @@ async function refreshCurrentUserRole(){
       currentRole=nextRole;
       applyRoleAccess();
       renderAll();
-      if(canManageAccountRoles())await loadAccountRoleManagement();
+      if(canViewAccountRoleManagement())await loadAccountRoleManagement();
       showToast('Role akun diperbarui menjadi '+accountRoleLabel((data||[])[0]?.role)+'.');
     }
   }catch(err){
@@ -2635,13 +2654,14 @@ async function refreshCurrentUserRole(){
 }
 $('accountRoleRequestForm')?.addEventListener('submit',async e=>{
   e.preventDefault();
-  if(!canManageAccountRoles()||!db||!onlineMode){showToast('Hanya GM, OM, dan HR yang dapat mengajukan role.');return;}
+  if(!canSubmitAccountRoleChange()||!db||!onlineMode){showToast('Role akun ini tidak dapat mengajukan perubahan role.');return;}
   const target=$('accountRoleTarget')?.value||'';
   const requestedRole=$('accountRoleRequested')?.value||'';
   const notes=$('accountRoleReason')?.value.trim()||'';
   if(!target){showToast('Pilih akun terlebih dahulu.');return;}
   if(!requestedRole){showToast('Pilih role tujuan.');return;}
   if(!notes){showToast('Alasan perubahan role wajib diisi.');return;}
+  if(currentRole==='SPV_AREA' && requestedRole!=='spv_area'){showToast('SPV Area hanya dapat mengajukan Headbar menjadi SPV Area.');return;}
   const button=$('accountRoleSubmitBtn');
   if(button){button.disabled=true;button.textContent='Mengirim...';}
   try{
@@ -2652,7 +2672,7 @@ $('accountRoleRequestForm')?.addEventListener('submit',async e=>{
     if(data?.success===false)throw new Error(data.message||'Pengajuan role gagal dibuat.');
     $('accountRoleRequestForm').reset();
     await loadAccountRoleManagement();
-    showToast('Pengajuan role berhasil dikirim. Perubahan menunggu persetujuan GM.');
+    showToast(currentRole==='SPV_AREA'?'Pengajuan Headbar menjadi SPV Area berhasil dikirim ke GM.':'Pengajuan role berhasil dikirim. Perubahan menunggu persetujuan GM.');
   }catch(err){
     showToast('Gagal mengajukan perubahan role: '+(err?.message||'error'));
   }finally{
@@ -2907,7 +2927,7 @@ function renderAll(){
   if(canAccessTab('coaching')) renderCoaching();
   if(canAccessTab('master')) renderMasterData();
   if(canAccessTab('performance')) { renderCrewPerformance(); renderCrewKpi(); }
-  if(canManageAccountRoles()) renderAccountRoleManagement();
+  if(canViewAccountRoleManagement()) renderAccountRoleManagement();
 
   if(onlineMode && db){
     let btn = document.getElementById('appLogoutBtn');
@@ -2960,7 +2980,7 @@ function switchTab(tab){
     loadRoleRequestCrews();
     loadRoleChangeRequests();
   }
-  if(tab==='accountmanagement' && canManageAccountRoles()) loadAccountRoleManagement();
+  if(tab==='accountmanagement' && canViewAccountRoleManagement()) loadAccountRoleManagement();
 }
 
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
