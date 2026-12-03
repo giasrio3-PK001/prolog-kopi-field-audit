@@ -65,7 +65,7 @@ function canViewAccountRoleManagement(role=currentRole){ return ['GM','OM','HR',
 function canSubmitAccountRoleChange(role=currentRole){ return ['GM','OM','HR','SPV_AREA'].includes(role); }
 function allowedTabsForRole(role){
   // Headbar / Outlet Leader shares one role and cannot access management accounts.
-  if(role==='HEADBAR') return ['dashboard','audit','rolechange'];
+  if(role==='HEADBAR') return ['dashboard','audit'];
   if(role==='UNKNOWN') return ['dashboard','audit'];
   const tabs=['dashboard','audit','sop','coaching','performance','master','rolechange'];
   if(canViewAccountRoleManagement(role)) tabs.push('accountmanagement');
@@ -80,6 +80,8 @@ function applyRoleAccess(){
   });
   const roleTab=$('roleChangeTab');
   if(roleTab) roleTab.textContent=canApproveRoleRequests()?'Pengajuan & Approval':'Pengajuan Jabatan';
+  const evaluationPanel=$('crewEvaluationWorkflow');
+  if(evaluationPanel) evaluationPanel.hidden=!['GM','OM','HR','SPV_AREA'].includes(currentRole);
   // Hide dashboard shortcut buttons to restricted modules for Headbar.
   const restrictedShortcuts=['goSopBtn'];
   restrictedShortcuts.forEach(id=>{const el=$(id);if(el)el.hidden=!canAccessTab('sop');});
