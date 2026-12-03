@@ -175,6 +175,7 @@
       <button class="tab active" data-tab="dashboard">Dashboard</button>
       <button class="tab" data-tab="audit">Audit Lapangan</button>
       <button class="tab" data-tab="sop">SOP Control</button>
+      <button class="tab" data-tab="sopprogress">SOP Progress</button>
       <button class="tab" data-tab="coaching">Coaching</button>
       <button class="tab" data-tab="performance">Crew Performance</button>
       <button class="tab" data-tab="master">Master Data</button>
@@ -195,6 +196,13 @@
         <div class="card progress-card"><div class="card-head"><div><div class="section-kicker">Operational performance</div><h2>Audit Performance</h2></div><span class="muted">Realtime</span></div><div id="dashboardProgress"></div></div>
         <div class="card progress-card"><div class="card-head"><div><div class="section-kicker">Master readiness</div><h2>SOP & Indicator Readiness</h2></div><button class="link-btn" id="goSopBtn">Open SOP</button></div><div id="masterProgress"></div></div>
       </div>
+
+      <section class="card section-gap" id="dashboardSopImplementation" hidden>
+        <div class="card-head"><div><div class="section-kicker">IMPLEMENTASI SOP</div><h2>SOP Progress · Seluruh Outlet</h2></div><button class="link-btn" type="button" onclick="document.querySelector('[data-tab=sopprogress]')?.click()">Buka SOP Progress</button></div>
+        <div id="dashboardSopImplementationSummary" class="kpi-grid"></div>
+        <p id="dashboardSopImplementationNote" class="master-note"></p>
+        <div id="dashboardSopImplementationList" class="sop-progress-outlet-list"></div>
+      </section>
 
       <div class="two-col">
         <div class="card"><div class="card-head"><div><div class="section-kicker">Outlet control</div><h2>Outlet Health</h2></div><span class="muted" id="lastRefresh">Mode lokal</span></div><div id="outletTable" class="data-table"></div></div>
@@ -256,6 +264,36 @@
         </div>
         <div class="card sop-detail-card"><div id="sopDetail"></div></div>
       </div>
+    </section>
+
+
+    <section id="tab-sopprogress" class="tab-panel">
+      <div class="card">
+        <div class="card-head"><div><div class="section-kicker">IMPLEMENTASI SOP PER OUTLET</div><h2>SOP Progress</h2></div><button class="ghost-btn" id="sopProgressRefreshBtn" type="button">Refresh</button></div>
+        <p class="master-note">Headbar / Outlet Leader mengisi progres dan bukti. SPV Area memverifikasi langsung di lapangan. HR, OM, dan GM memantau seluruh outlet melalui Dashboard.</p>
+        <p id="sopProgressManagementNote" class="master-notice" hidden>Mode pemantauan: akses baca seluruh outlet. Verifikasi tetap dilakukan SPV Area.</p>
+        <p id="sopProgressVerificationNote" class="master-notice" hidden>Daftar outlet dibatasi pada penugasan aktif SPV Area. Verifikasi hanya tersedia untuk pengajuan yang menunggu pemeriksaan.</p>
+        <label class="sop-progress-outlet-select">Outlet<select id="sopProgressOutlet"></select></label>
+      </div>
+      <form id="sopProgressEntryCard" class="card form-card section-gap" hidden onsubmit="return false">
+        <div class="section-kicker">PENGISIAN HEADBAR / OUTLET LEADER</div>
+        <h3>Perbarui Penerapan SOP</h3>
+        <div class="grid two">
+          <label class="full">SOP<select id="sopProgressSop" required></select></label>
+          <label class="full">Catatan penerapan<textarea id="sopProgressEntryNote" rows="3" maxlength="1500" placeholder="Jelaskan kondisi penerapan SOP di outlet"></textarea></label>
+          <label class="full">Foto bukti (JPG, maksimal 5 foto; 5 MB per foto)<input id="sopProgressEvidence" type="file" accept="image/jpeg,.jpg,.jpeg" multiple></label>
+        </div>
+        <div class="sop-progress-form-actions"><button class="ghost-btn" id="sopProgressSaveBtn" type="button">Simpan Dalam Proses</button><button class="primary-btn" id="sopProgressSubmitBtn" type="button">Kirim untuk Verifikasi</button></div>
+        <p class="master-note">Pengiriman untuk verifikasi wajib menyertakan minimal satu foto bukti. Setelah dikirim, data terkunci sampai SPV Area memberi keputusan.</p>
+      </form>
+      <section class="card section-gap">
+        <div class="card-head"><div><div class="section-kicker">STATUS PENERAPAN</div><h2>Daftar SOP Outlet</h2></div></div>
+        <div id="sopImplementationList" class="sop-progress-list"></div>
+      </section>
+      <section class="card section-gap">
+        <div class="card-head"><div><div class="section-kicker">AUDIT TRAIL</div><h2>Riwayat SOP Progress</h2></div></div>
+        <div id="sopProgressHistory" class="sop-progress-history"></div>
+      </section>
     </section>
 
     <section id="tab-coaching" class="tab-panel">
