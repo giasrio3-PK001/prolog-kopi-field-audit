@@ -29,13 +29,24 @@
     .master-toolbar input{flex:1 1 180px}
     .master-toolbar select{flex:0 1 160px}
     .master-list{display:flex;flex-direction:column;gap:10px}
-    .master-row{display:flex;gap:14px;align-items:center;justify-content:space-between;border:1px solid #eaecf0;border-radius:12px;padding:13px;background:#fff;min-width:0}
+    .master-row{display:flex;flex-wrap:wrap;gap:12px 14px;align-items:flex-start;justify-content:space-between;border:1px solid #eaecf0;border-radius:12px;padding:14px;background:#fff;min-width:0}
     .master-row-main{display:flex;gap:12px;align-items:center;min-width:0;flex:1}
-    .master-row-copy{min-width:0;flex:1}
-    .master-row-title{font-weight:800;color:#101828;overflow-wrap:anywhere}
-    .master-row-sub{font-size:13px;color:#667085;margin-top:4px;overflow-wrap:anywhere;line-height:1.4}
+    .master-row-copy{min-width:220px;flex:1 1 260px}
+    .master-row-title{font-weight:800;color:#101828;overflow-wrap:break-word;word-break:normal;line-height:1.35}
+    .master-row-sub{font-size:13px;color:#667085;margin-top:4px;overflow-wrap:break-word;word-break:normal;line-height:1.4}
     .master-row-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:7px}
-    .master-row-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+    .master-row-actions{display:flex;flex:1 1 100%;width:100%;gap:8px;flex-wrap:wrap;justify-content:flex-start;align-items:center}
+    .master-row-actions button{flex:0 0 auto;max-width:100%;white-space:normal}
+    .crew-history-panel{display:block;flex:1 1 100%;width:100%;min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
+    .crew-history-panel > div{min-width:0}
+    .crew-history-panel .master-note{overflow-wrap:anywhere;line-height:1.5}
+    @media(max-width:750px){
+      .master-row{padding:12px;gap:10px}
+      .master-row-copy{min-width:0;flex:1 1 100%;width:100%}
+      .master-row-actions{gap:7px}
+      .master-row-actions button{flex:1 1 auto}
+      .crew-history-panel{padding:12px!important}
+    }
     .master-outlet-photo{width:62px;height:62px;flex:0 0 62px;object-fit:cover;border-radius:10px;background:#f2f4f7}
     .master-no-photo{display:grid;place-items:center;font-weight:900;color:#667085}
     .master-id{display:inline-block;font-size:11px;font-weight:700;color:#667085;background:#f2f4f7;border-radius:5px;padding:3px 6px;margin-left:5px}
