@@ -29,13 +29,25 @@
     .master-toolbar input{flex:1 1 180px}
     .master-toolbar select{flex:0 1 160px}
     .master-list{display:flex;flex-direction:column;gap:10px}
-    .master-row{display:flex;gap:14px;align-items:center;justify-content:space-between;border:1px solid #eaecf0;border-radius:12px;padding:13px;background:#fff;min-width:0}
+    .master-row{display:flex;flex-wrap:wrap;gap:12px 14px;align-items:flex-start;justify-content:space-between;border:1px solid #eaecf0;border-radius:12px;padding:14px;background:#fff;min-width:0}
     .master-row-main{display:flex;gap:12px;align-items:center;min-width:0;flex:1}
-    .master-row-copy{min-width:0;flex:1}
-    .master-row-title{font-weight:800;color:#101828;overflow-wrap:anywhere}
-    .master-row-sub{font-size:13px;color:#667085;margin-top:4px;overflow-wrap:anywhere;line-height:1.4}
+    .master-row-copy{min-width:220px;flex:1 1 260px}
+    .master-row-title{font-weight:800;color:#101828;overflow-wrap:break-word;word-break:normal;line-height:1.35}
+    .master-row-sub{font-size:13px;color:#667085;margin-top:4px;overflow-wrap:break-word;word-break:normal;line-height:1.4}
     .master-row-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:7px}
-    .master-row-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+    .master-row-actions{display:flex;flex:1 1 100%;width:100%;gap:8px;flex-wrap:wrap;justify-content:flex-start;align-items:center}
+    .master-row-actions button{flex:0 0 auto;max-width:100%;white-space:normal}
+    .crew-history-panel{flex:1 1 100%;width:100%;min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
+    .crew-history-panel[hidden]{display:none!important}
+    .crew-history-panel > div{min-width:0}
+    .crew-history-panel .master-note{overflow-wrap:anywhere;line-height:1.5}
+    @media(max-width:750px){
+      .master-row{padding:12px;gap:10px}
+      .master-row-copy{min-width:0;flex:1 1 100%;width:100%}
+      .master-row-actions{gap:7px}
+      .master-row-actions button{flex:1 1 auto}
+      .crew-history-panel{padding:12px!important}
+    }
     .master-outlet-photo{width:62px;height:62px;flex:0 0 62px;object-fit:cover;border-radius:10px;background:#f2f4f7}
     .master-no-photo{display:grid;place-items:center;font-weight:900;color:#667085}
     .master-id{display:inline-block;font-size:11px;font-weight:700;color:#667085;background:#f2f4f7;border-radius:5px;padding:3px 6px;margin-left:5px}
@@ -62,6 +74,13 @@
 </style>
 
   <style>
+    /* Pastikan field form yang disembunyikan oleh JavaScript benar-benar tidak dirender. */
+    #roleRequestRoleWrap[hidden],
+    #roleRequestDestinationWrap[hidden],
+    #roleRequestEndWrap[hidden] { display: none !important; }
+  </style>
+
+  <style>
     /* Tampilkan logo Prolog Kopi pada mark header tanpa mengubah layout topbar. */
     .brand-mark{overflow:hidden;padding:0}
     .brand-mark img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
@@ -74,11 +93,63 @@
     .evidence-file-input{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
     .evidence-count{font-size:11px;color:#667085;margin-top:8px}
     .evidence-thumbnails{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:9px;margin-top:10px}
+    .investigation-photo-preview{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,150px));gap:9px;margin-top:10px;align-items:start}
+    .evaluation-report{margin-top:12px;border:1px solid #d0d5dd;border-radius:12px;background:#fff;overflow:hidden}
+    .evaluation-report>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 14px;cursor:pointer;list-style:none}
+    .evaluation-report>summary::-webkit-details-marker{display:none}
+    .evaluation-report>summary>span:first-child{display:flex;flex-direction:column;gap:4px;min-width:0}
+    .evaluation-report>summary small{font-size:11px;font-weight:500;color:#667085}
+    .evaluation-report-summary-tag{flex:0 0 auto;border-radius:999px;background:#eef2f6;color:#344054;padding:5px 9px;font-size:11px;font-weight:800}
+    .evaluation-report-body{padding:14px;background:#f9fafb;border-top:1px solid #eaecf0}
+    .evaluation-report-meta{display:flex;flex-wrap:wrap;gap:8px 18px;padding-bottom:12px;border-bottom:1px solid #eaecf0;color:#667085;font-size:11px}
+    .evaluation-report-meta strong{color:#344054}
+    .evaluation-report-section{margin-top:14px}
+    .evaluation-report-section h4{margin:0 0 9px;color:#344054;font-size:12px;font-weight:850}
+    .evaluation-report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+    .evaluation-report-field{min-width:0;border:1px solid #eaecf0;border-radius:9px;background:#fff;padding:10px 11px}
+    .evaluation-report-field strong{display:block;margin-bottom:5px;color:#667085;font-size:10px}
+    .evaluation-report-field>div{color:#1d2939;font-size:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+    .evaluation-report-hint{margin:0 0 8px;color:#667085;font-size:11px}
+    .investigation-evidence-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,150px));gap:9px;align-items:start}
+    .evaluation-evidence-link{display:flex;flex-direction:column;gap:6px;min-width:0;min-height:72px;padding:10px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#175cd3;text-decoration:none;overflow-wrap:anywhere}
+    .evaluation-evidence-link strong{font-size:11px}
+    .evaluation-evidence-link span{font-size:10px;color:#667085;word-break:break-all}
+    .evaluation-evidence-unavailable{padding:10px;border:1px dashed #d0d5dd;border-radius:9px;background:#fff;color:#667085;font-size:11px}
+    .evaluation-review-history{display:grid;gap:8px}
+    .evaluation-review-entry{display:grid;gap:4px;padding:10px 11px;border:1px solid #eaecf0;border-radius:9px;background:#fff}
+    .evaluation-review-entry strong{font-size:11px;color:#344054}
+    .evaluation-review-entry span{font-size:10px;color:#667085}
+    .evaluation-review-entry p{margin:3px 0 0;color:#1d2939;font-size:11px;line-height:1.5;white-space:pre-wrap}
+    .evaluation-report-actions{margin-top:15px;padding-top:13px;border-top:1px solid #eaecf0}
+    @media(max-width:600px){
+      .evaluation-report>summary{align-items:flex-start}
+      .evaluation-report-summary-tag{max-width:115px;text-align:center;white-space:normal}
+      .evaluation-report-grid{grid-template-columns:1fr}
+      .evaluation-report-body{padding:11px}
+      .investigation-evidence-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    }
+
+    .investigation-photo-preview .evidence-thumb{width:100%;max-width:150px}
     .evidence-thumb{position:relative;min-width:0;border:1px solid #eaecf0;border-radius:10px;padding:5px;background:#fff}
     .evidence-thumb img{display:block;width:100%;height:94px;object-fit:cover;border-radius:7px;background:#f2f4f7}
     .evidence-thumb span{display:block;font-size:10px;color:#667085;margin:5px 2px 1px}
     .evidence-remove{position:absolute;top:8px;right:8px;width:25px;height:25px;border:0;border-radius:50%;background:#b42318;color:#fff;font-size:18px;line-height:1;cursor:pointer}
     @media(max-width:600px){.indicator-evidence-actions .ghost-btn{flex:1 1 130px}}
+  </style>
+  <style>
+    .account-role-account-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .account-role-card,.account-role-request-card{min-width:0;padding:13px;border:1px solid #eaecf0;border-radius:12px;background:#fff}
+    .account-role-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+    .account-role-card-head strong{min-width:0;overflow-wrap:anywhere;font-size:13px;color:#1d2939}
+    .account-role-current{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid #eaecf0}
+    .account-role-current span,.account-role-meta{font-size:11px;color:#667085}
+    .account-role-current strong{font-size:12px;color:#344054;text-align:right}
+    .account-role-meta{margin-top:7px}
+    .account-role-request-card{margin-bottom:10px}
+    .account-role-transition{display:flex;align-items:center;gap:12px;margin:12px 0;padding:10px 12px;border-radius:9px;background:#f9fafb;color:#344054;font-size:12px;font-weight:750}
+    .account-role-transition strong{color:#98a2b3}
+    .account-role-note{margin:8px 0 0;color:#667085;font-size:11px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+    @media(max-width:650px){.account-role-account-list{grid-template-columns:1fr}}
   </style>
 </head>
 <body>
@@ -104,10 +175,12 @@
       <button class="tab active" data-tab="dashboard">Dashboard</button>
       <button class="tab" data-tab="audit">Audit Lapangan</button>
       <button class="tab" data-tab="sop">SOP Control</button>
+      <button class="tab" data-tab="sopprogress">SOP Progress</button>
       <button class="tab" data-tab="coaching">Coaching</button>
       <button class="tab" data-tab="performance">Crew Performance</button>
       <button class="tab" data-tab="master">Master Data</button>
       <button class="tab" data-tab="rolechange" id="roleChangeTab">Pengajuan Role</button>
+      <button class="tab" data-tab="accountmanagement" id="accountManagementTab">Role Management</button>
     </nav>
 
     <section id="tab-dashboard" class="tab-panel active">
@@ -123,6 +196,13 @@
         <div class="card progress-card"><div class="card-head"><div><div class="section-kicker">Operational performance</div><h2>Audit Performance</h2></div><span class="muted">Realtime</span></div><div id="dashboardProgress"></div></div>
         <div class="card progress-card"><div class="card-head"><div><div class="section-kicker">Master readiness</div><h2>SOP & Indicator Readiness</h2></div><button class="link-btn" id="goSopBtn">Open SOP</button></div><div id="masterProgress"></div></div>
       </div>
+
+      <section class="card section-gap" id="dashboardSopImplementation" hidden>
+        <div class="card-head"><div><div class="section-kicker">IMPLEMENTASI SOP</div><h2>SOP Progress · Seluruh Outlet</h2></div><button class="link-btn" type="button" onclick="document.querySelector('[data-tab=sopprogress]')?.click()">Buka SOP Progress</button></div>
+        <div id="dashboardSopImplementationSummary" class="kpi-grid"></div>
+        <p id="dashboardSopImplementationNote" class="master-note"></p>
+        <div id="dashboardSopImplementationList" class="sop-progress-outlet-list"></div>
+      </section>
 
       <div class="two-col">
         <div class="card"><div class="card-head"><div><div class="section-kicker">Outlet control</div><h2>Outlet Health</h2></div><span class="muted" id="lastRefresh">Mode lokal</span></div><div id="outletTable" class="data-table"></div></div>
@@ -142,7 +222,6 @@
           <label>Crew<select id="crew" required></select></label>
           <label>Jabatan<select id="position" required>
   <option value="">Pilih jabatan</option>
-  <option>SPV Area</option>
   <option>Outlet Leader</option>
   <option>Headbar</option>
   <option>Assistant Head Bar</option>
@@ -156,7 +235,8 @@
         <div class="section-kicker">02 · Penilaian indikator SOP</div>
         <div id="indicatorAuditList" class="indicator-audit-list"></div>
         <div id="indicatorAuditCount" class="save-note">Pilih SOP untuk menampilkan indikator.</div>
-        <div class="section-kicker">02 · Temuan & tindakan</div>
+        <div class="section-kicker">03 · Temuan & tindakan utama sesi</div>
+        <div class="save-note">Bagian ini mencatat temuan dan tindakan utama untuk satu sesi audit. Temuan khusus per indikator tersedia di dalam masing-masing kartu indikator.</div>
         <div class="grid two">
           <label>Root Cause<select id="rootCause"><option value="">Pilih</option><option>SOP</option><option>Manpower</option><option>People</option><option>System Outlet</option></select></label>
           <label>Diagnosis Type<select id="diagnosisType"><option>Individual</option><option>Crew Pattern</option><option>Outlet Pattern</option><option>Area-wide</option></select></label>
@@ -165,7 +245,7 @@
           <label class="full">Action / Coaching<textarea id="action" rows="3" placeholder="Tindakan langsung yang diberikan."></textarea></label>
           <label>PIC Action<input id="picAction" placeholder="Nama PIC"></label>
           <label>Due Date<input type="date" id="dueDate"></label>
-          <label>Follow-up<select id="followUp"><option>DONE</option><option>OPEN</option><option>ON PROGRESS</option></select></label>
+          <label>Follow-up default (jika status indikator kosong)<select id="followUp"><option>DONE</option><option>OPEN</option><option>ON PROGRESS</option></select></label>
           <label>Auditor<input id="auditor" placeholder="Nama auditor"></label>
         </div>
         <div class="save-note">Tambahkan foto evidence pada masing-masing indikator. Setiap indikator dapat menyimpan hingga 10 foto.</div>
@@ -184,6 +264,36 @@
         </div>
         <div class="card sop-detail-card"><div id="sopDetail"></div></div>
       </div>
+    </section>
+
+
+    <section id="tab-sopprogress" class="tab-panel">
+      <div class="card">
+        <div class="card-head"><div><div class="section-kicker">IMPLEMENTASI SOP PER OUTLET</div><h2>SOP Progress</h2></div><button class="ghost-btn" id="sopProgressRefreshBtn" type="button">Refresh</button></div>
+        <p class="master-note">Headbar / Outlet Leader mengisi progres dan bukti. SPV Area memverifikasi langsung di lapangan. HR, OM, dan GM memantau seluruh outlet melalui Dashboard.</p>
+        <p id="sopProgressManagementNote" class="master-notice" hidden>Mode pemantauan: akses baca seluruh outlet. Verifikasi tetap dilakukan SPV Area.</p>
+        <p id="sopProgressVerificationNote" class="master-notice" hidden>SPV Area dapat memantau seluruh outlet operasional. Verifikasi hanya tersedia untuk pengajuan yang menunggu pemeriksaan.</p>
+        <label class="sop-progress-outlet-select">Outlet<select id="sopProgressOutlet"></select></label>
+      </div>
+      <form id="sopProgressEntryCard" class="card form-card section-gap" hidden onsubmit="return false">
+        <div class="section-kicker">PENGISIAN HEADBAR / OUTLET LEADER</div>
+        <h3>Perbarui Penerapan SOP</h3>
+        <div class="grid two">
+          <label class="full">SOP<select id="sopProgressSop" required></select></label>
+          <label class="full">Catatan penerapan<textarea id="sopProgressEntryNote" rows="3" maxlength="1500" placeholder="Jelaskan kondisi penerapan SOP di outlet"></textarea></label>
+          <label class="full">Foto bukti (JPG, maksimal 5 foto; 5 MB per foto)<input id="sopProgressEvidence" type="file" accept="image/jpeg,.jpg,.jpeg" multiple></label>
+        </div>
+        <div class="sop-progress-form-actions"><button class="ghost-btn" id="sopProgressSaveBtn" type="button">Simpan Dalam Proses</button><button class="primary-btn" id="sopProgressSubmitBtn" type="button">Kirim untuk Verifikasi</button></div>
+        <p class="master-note">Pengiriman untuk verifikasi wajib menyertakan minimal satu foto bukti. Setelah dikirim, data terkunci sampai SPV Area memberi keputusan.</p>
+      </form>
+      <section class="card section-gap">
+        <div class="card-head"><div><div class="section-kicker">STATUS PENERAPAN</div><h2>Daftar SOP Outlet</h2></div></div>
+        <div id="sopImplementationList" class="sop-progress-list"></div>
+      </section>
+      <section class="card section-gap">
+        <div class="card-head"><div><div class="section-kicker">AUDIT TRAIL</div><h2>Riwayat SOP Progress</h2></div></div>
+        <div id="sopProgressHistory" class="sop-progress-history"></div>
+      </section>
     </section>
 
     <section id="tab-coaching" class="tab-panel">
@@ -210,6 +320,17 @@
     </section>
 
     <section id="tab-performance" class="tab-panel">
+      <section class="card section-gap" id="crewKpiEvaluation">
+        <div class="card-head"><div><div class="section-kicker">90-DAY PEOPLE REVIEW</div><h2>Evaluasi Jabatan</h2></div><button class="ghost-btn" id="refreshCrewKpiBtn" type="button">Refresh KPI</button></div>
+        <p class="performance-method-note">Evaluasi memakai rata-rata penilaian indikator dalam 90 hari. Minimal 5 sesi audit untuk menetapkan rekomendasi. Hasil hanya rekomendasi; perubahan jabatan tetap memerlukan approval manajemen.</p>
+        <div id="crewKpiSummary" class="kpi-grid"></div>
+        <div class="performance-filters">
+          <label>Rekomendasi<select id="crewKpiRecommendationFilter"><option value="ALL">Semua rekomendasi</option><option value="PROMOTION_CANDIDATE">Kandidat promosi</option><option value="REVIEW_DOWNWARD">Perlu review penurunan</option><option value="MONITOR">Monitor</option><option value="INSUFFICIENT_DATA">Data belum cukup</option></select></label>
+          <label>Cari crew<input id="crewKpiSearch" type="search" placeholder="Nama atau ID crew"></label>
+        </div>
+        <div id="crewKpiStatus" class="save-note">Memuat KPI 90 hari…</div>
+        <div id="crewKpiList" class="data-table"></div>
+      </section>
       <div class="card">
         <div class="card-head">
           <div><div class="section-kicker">INDIVIDUAL CREW</div><h2>Crew Performance</h2></div>
@@ -286,7 +407,7 @@
                 <label>Nama Crew<input id="masterCrewName" required maxlength="150" placeholder="Nama lengkap"></label>
                 <label class="full">Outlet Penempatan<select id="masterCrewOutlet" required></select></label>
                 <label class="full">Jabatan<select id="masterCrewPosition" required>
-                  <option value="">Pilih jabatan</option><option>SPV Area</option><option>Outlet Leader</option><option>Headbar</option><option>Assistant Head Bar</option><option>Fulltime</option><option>Part time</option>
+                  <option value="">Pilih jabatan</option><option>Outlet Leader</option><option>Headbar</option><option>Assistant Head Bar</option><option>Fulltime</option><option>Part time</option>
                 </select></label>
                 <label class="full">Tanggal Mulai<input id="masterCrewStartDate" type="date" required></label>
                 <label class="full">Catatan<textarea id="masterCrewNotes" rows="2" placeholder="Catatan penempatan (opsional)"></textarea></label>
@@ -311,7 +432,7 @@
               <div class="master-inline-form">
                 <label class="full">Crew Aktif<select id="crewMoveCrew" required></select></label>
                 <label class="full">Outlet Tujuan<select id="crewMoveOutlet" required></select></label>
-                <label>Jabatan Baru<select id="crewMovePosition" required><option value="">Pilih jabatan</option><option>SPV Area</option><option>Outlet Leader</option><option>Headbar</option><option>Assistant Head Bar</option><option>Fulltime</option><option>Part time</option></select></label>
+                <label>Jabatan Baru<select id="crewMovePosition" required><option value="">Pilih jabatan</option><option>Outlet Leader</option><option>Headbar</option><option>Assistant Head Bar</option><option>Fulltime</option><option>Part time</option></select></label>
                 <label>Tanggal Mulai<input id="crewMoveStartDate" type="date" required></label>
                 <label class="full">Catatan<textarea id="crewMoveNotes" rows="2" placeholder="Alasan / catatan perpindahan"></textarea></label>
                 <button class="primary-btn full" type="submit">Simpan Perpindahan</button>
@@ -324,7 +445,7 @@
               <div class="master-inline-form">
                 <label class="full">Crew Nonaktif<select id="crewReactivateCrew" required></select></label>
                 <label class="full">Outlet Penempatan<select id="crewReactivateOutlet" required></select></label>
-                <label>Jabatan<select id="crewReactivatePosition" required><option value="">Pilih jabatan</option><option>SPV Area</option><option>Outlet Leader</option><option>Headbar</option><option>Assistant Head Bar</option><option>Fulltime</option><option>Part time</option></select></label>
+                <label>Jabatan<select id="crewReactivatePosition" required><option value="">Pilih jabatan</option><option>Outlet Leader</option><option>Headbar</option><option>Assistant Head Bar</option><option>Fulltime</option><option>Part time</option></select></label>
                 <label>Tanggal Mulai<input id="crewReactivateStartDate" type="date" required></label>
                 <label class="full">Catatan<textarea id="crewReactivateNotes" rows="2" placeholder="Catatan aktivasi kembali"></textarea></label>
                 <button class="primary-btn full" type="submit">Aktifkan Crew</button>
@@ -347,28 +468,104 @@
       </div>
     </section>
 
+    <section id="tab-accountmanagement" class="tab-panel">
+      <div class="card">
+        <div class="section-kicker">ACCOUNT &amp; ROLE CONTROL</div>
+        <h2>Management Akun &amp; Role</h2>
+        <p class="master-note">GM, OM, dan HR dapat mengajukan pemberian atau perubahan role. SPV Area hanya dapat mengajukan perubahan Headbar menjadi SPV Area. Setiap perubahan baru aktif setelah disetujui GM. Satu akun hanya boleh memiliki satu role.</p>
+      </div>
+
+      <section class="card section-gap">
+        <div class="card-head">
+          <div><div class="section-kicker">REGISTERED ACCOUNTS</div><h2>Daftar Akun</h2></div>
+          <button class="ghost-btn" id="refreshAccountRoleManagement" type="button">Refresh Akun</button>
+        </div>
+        <div id="accountRoleAccountList" class="account-role-account-list data-table">
+          <div class="empty">Memuat daftar akun...</div>
+        </div>
+      </section>
+
+      <section class="card section-gap">
+        <div class="section-kicker">ROLE REQUEST</div>
+        <h2>Ajukan Pemberian / Perubahan Role</h2>
+        <p class="master-note" id="accountRoleRequestIntro">Pengajuan oleh GM, OM, dan HR sesuai kewenangannya. SPV Area hanya dapat mengajukan Headbar menjadi SPV Area. Role baru tidak langsung aktif dan wajib menunggu persetujuan GM.</p>
+        <form id="accountRoleRequestForm">
+          <div class="master-fields">
+            <label class="full">Akun yang akan diberi role
+              <select id="accountRoleTarget" required>
+                <option value="">Memuat akun...</option>
+              </select>
+            </label>
+            <label class="full">Role tujuan
+              <select id="accountRoleRequested" required>
+                <option value="">Pilih role tujuan</option>
+                <option value="gm">GM</option>
+                <option value="om">OM</option>
+                <option value="spv_area">SPV Area</option>
+                <option value="hr">HR</option>
+                <option value="headbar">Headbar / Outlet Leader</option>
+              </select>
+            </label>
+            <label class="full">Alasan pemberian / perubahan role
+              <textarea id="accountRoleReason" rows="3" maxlength="1000" required placeholder="Jelaskan kebutuhan organisasi dan alasan penetapan role"></textarea>
+            </label>
+          </div>
+          <button class="primary-btn" id="accountRoleSubmitBtn" type="submit">Kirim Pengajuan Role</button>
+        </form>
+      </section>
+
+      <section class="card section-gap">
+        <div class="card-head">
+          <div><div class="section-kicker">ROLE REQUEST HISTORY</div><h2>Riwayat &amp; Persetujuan Role</h2></div>
+        </div>
+        <p class="master-note">OM, HR, dan SPV Area dapat memantau pengajuan. Hanya GM yang memperoleh tombol Setujui &amp; Terapkan atau Tolak.</p>
+        <div id="accountRoleRequestList" class="role-request-list data-table">
+          <div class="empty">Memuat riwayat perubahan role...</div>
+        </div>
+      </section>
+    </section>
+
     <section id="tab-rolechange" class="tab-panel">
       <div class="card">
         <div class="section-kicker">ROLE MANAGEMENT</div>
-        <h2>Pengajuan &amp; Approval Jabatan Crew</h2>
-        <p id="roleRequestIntro" class="master-note">Perubahan jabatan crew hanya berlaku setelah disetujui GM atau OM.</p>
+        <h2 id="roleRequestPageTitle">Pengajuan &amp; Approval Jabatan Crew</h2>
+        <p id="roleRequestIntro" class="master-note">Perubahan jabatan crew hanya berlaku setelah disetujui HR, OM, atau GM.</p>
       </div>
+      <section class="card section-gap" id="crewEvaluationWorkflow" hidden>
+        <div class="card-head"><div><div class="section-kicker">AUTOMATED KPI CASES</div><h2>Kasus Evaluasi KPI 90 Hari</h2></div><button class="ghost-btn" id="refreshEvaluationCases" type="button">Refresh Kasus</button></div>
+        <p class="master-note">Kasus dibuat otomatis dari KPI yang melewati ambang batas dan minimal 5 sesi audit. SPV Area mengisi investigasi lapangan. HR, OM, atau GM melakukan review dan keputusan.</p>
+        <div id="crewEvaluationCaseList" class="role-request-list data-table"><div class="empty">Memuat kasus evaluasi...</div></div>
+      </section>
       <div id="roleRequestFormCard" class="card role-request-form-card">
-        <h3>Ajukan Perubahan Jabatan</h3>
+        <h3 id="roleRequestFormTitle">Ajukan Perubahan Jabatan</h3>
         <form id="roleRequestForm">
           <div class="master-fields">
+            <label class="full">Jenis Pengajuan
+              <select id="roleRequestType" required>
+                <option value="promotion">Promosi Jabatan</option>
+                <option value="demotion">Demosi Jabatan</option>
+                <option value="rolling">Rolling Sementara</option>
+                <option value="mutation">Mutasi Permanen</option>
+              </select>
+            </label>
+            <label class="full" id="roleRequestDestinationWrap" hidden>Outlet Tujuan
+              <select id="roleRequestDestination"><option value="">Pilih outlet tujuan</option></select>
+            </label>
+            <label id="roleRequestStartWrap">Tanggal Efektif<input id="roleRequestStartDate" type="date"></label>
+            <label id="roleRequestEndWrap" hidden>Tanggal Selesai Rolling<input id="roleRequestEndDate" type="date"></label>
             <label class="full">Crew yang Diajukan
               <select id="roleRequestCrew" required>
                 <option value="">Memuat daftar crew aktif...</option>
               </select>
             </label>
-            <label class="full">Jabatan / Status Tujuan
+            <label class="full" id="roleRequestRoleWrap">Jabatan / Status Tujuan
               <select id="roleRequestRole" required>
                 <option value="">Pilih tujuan</option>
-                <option value="spv_area">SPV Area</option>
+                <option value="outlet_leader">Outlet Leader</option>
                 <option value="headbar">Headbar</option>
-                <option value="outlet_leader">Outlet-Leader</option>
-                <option value="full_time">Full-time</option>
+                <option value="assistant_head_bar">Assistant Head Bar</option>
+                <option value="full_time">Fulltime</option>
+                <option value="part_time">Part time</option>
               </select>
             </label>
             <label class="full">Alasan Pengajuan
@@ -389,7 +586,7 @@
   </main>
 
   <div class="toast" id="toast"></div>
-  <script src="config.js"></script>
+  <script src="config.js?v=dev-preview-20261202"></script>
   <script src="data/seed.js"></script>
   <script>
 (function () {
