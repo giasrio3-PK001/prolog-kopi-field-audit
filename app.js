@@ -21,6 +21,8 @@ const state = {
   pendingAuditSessions: [],
   actions: [],
   sopProgress: [],
+  sopImplementationProgress: [],
+  sopImplementationHistory: [],
   roleChangeRequests: [],
   roleChangeError: '',
   accountRoleAccounts: [],
@@ -65,9 +67,9 @@ function canViewAccountRoleManagement(role=currentRole){ return ['GM','OM','HR',
 function canSubmitAccountRoleChange(role=currentRole){ return ['GM','OM','HR','SPV_AREA'].includes(role); }
 function allowedTabsForRole(role){
   // Headbar / Outlet Leader shares one role and cannot access management accounts.
-  if(role==='HEADBAR') return ['dashboard','audit','rolechange'];
+  if(role==='HEADBAR') return ['dashboard','audit','rolechange','sopprogress'];
   if(role==='UNKNOWN') return ['dashboard','audit'];
-  const tabs=['dashboard','audit','sop','coaching','performance','master','rolechange'];
+  const tabs=['dashboard','audit','sop','sopprogress','coaching','performance','master','rolechange'];
   if(canViewAccountRoleManagement(role)) tabs.push('accountmanagement');
   return tabs;
 }
@@ -290,6 +292,11 @@ if(auditSessions.error) throw new Error('AUDIT_SESSIONS: ' + auditSessions.error
 
 const actions = await db.from('coaching_actions').select('*').order('created_at',{ascending:false}).limit(500);
 if(actions.error) throw new Error('COACHING_ACTIONS: ' + actions.error.message);
+
+const sopImplementation = await db.from('sop_implementation_progress').select('*').order('updated_at',{ascending:false});
+if(sopImplementation.error) throw new Error('SOP IMPLEMENTATION: ' + sopImplementation.error.message);
+const sopImplementationHistory = await db.from('sop_implementation_progress_history').select('*').order('created_at',{ascending:false}).limit(100);
+if(sopImplementationHistory.error) throw new Error('SOP IMPLEMENTATION HISTORY: ' + sopImplementationHistory.error.message);
     
     state.sops = sops.data || [];
     state.indicators = indicators.data || [];
@@ -308,6 +315,8 @@ if(actions.error) throw new Error('COACHING_ACTIONS: ' + actions.error.message);
     state.audits = audits.data || [];
     state.auditSessions = auditSessions.data || [];
     state.actions = actions.data || [];
+    state.sopImplementationProgress = sopImplementation.data || [];
+    state.sopImplementationHistory = sopImplementationHistory.data || [];
     mergePendingAuditSessionsIntoHistory();
     state.sopProgress = [];
     
@@ -548,6 +557,8 @@ function subscribeRealtime(){
     .on('postgres_changes',{event:'*',schema:'public',table:'audits'},payload=>handleLive('audit',payload))
     .on('postgres_changes',{event:'*',schema:'public',table:'audit_sessions'},payload=>handleLive('auditSession',payload))
     .on('postgres_changes',{event:'*',schema:'public',table:'coaching_actions'},payload=>handleLive('action',payload))
+    .on('postgres_changes',{event:'*',schema:'public',table:'sop_implementation_progress'},()=>loadSopImplementationProgress())
+    .on('postgres_changes',{event:'*',schema:'public',table:'sop_implementation_progress_history'},()=>loadSopImplementationProgress())
     .on('postgres_changes',{event:'*',schema:'public',table:'role_change_requests'},()=>loadRoleChangeRequests())
     .on('postgres_changes',{event:'*',schema:'public',table:'account_role_change_requests'},()=>{if(canViewAccountRoleManagement())loadAccountRoleManagement();})
     .on('postgres_changes',{event:'*',schema:'public',table:'user_roles',filter:'user_id=eq.'+currentUserId},()=>refreshCurrentUserRole())
@@ -1471,6 +1482,7 @@ function renderDashboard(){
   document.querySelectorAll('[data-outlet]').forEach(el=>el.addEventListener('click',()=>{if($('dashboardOutlet')){$('dashboardOutlet').value=el.dataset.outlet;renderDashboard();}}));
 
   renderPriorityGap(audits);
+  renderSopImplementationDashboard();
 
   $('actionRequired').innerHTML = state.actions.filter(a=>a.status!=='DONE').sort((a,b)=>actionSla(a)==='OVERDUE'?-1:1).slice(0,8).map(a=>`<div class="row-card"><div class="row-main"><div><div class="row-title">${esc(a.outlet)} · ${esc(a.crew)}</div><div class="row-sub">${esc(a.sop_code||'—')} · ${esc(a.finding)}</div></div>${statusBadge(actionSla(a))}</div><div class="mini-metrics"><span class="mini">Priority ${esc(a.priority||'—')}</span><span class="mini">PIC ${esc(a.pic||'—')}</span><span class="mini">Due ${esc(a.due_date||'—')}</span></div></div>`).join('')||'<div class="empty">Tidak ada coaching action terbuka.</div>';
 
@@ -2943,12 +2955,178 @@ function renderRoleChangeRequests(){
   }).join('');
 }
 
+
+function sopProgressIsManagementViewer(){
+  return ['GM','OM','HR'].includes(currentRole);
+}
+function sopProgressOutlets(){
+  const active=(state.outlets||[]).filter(o=>String(o.status||'ACTIVE').toUpperCase()==='ACTIVE');
+  if(['HEADBAR','SPV_AREA'].includes(currentRole)){
+    const allowed=new Set(Array.from(currentUserOutletNames).map(norm));
+    return active.filter(o=>allowed.has(norm(o.name)));
+  }
+  return active;
+}
+function sopProgressStatusLabel(status){
+  return ({
+    NOT_STARTED:'Belum Mulai',IN_PROGRESS:'Dalam Proses',SUBMITTED:'Menunggu Verifikasi',
+    VERIFIED:'Terverifikasi',NEEDS_REVISION:'Perlu Perbaikan'
+  })[status]||status;
+}
+function sopProgressStatusBadge(status){
+  const cls=status==='VERIFIED'?'ok':status==='SUBMITTED'?'warn':status==='NEEDS_REVISION'?'bad':status==='IN_PROGRESS'?'warn':'neutral';
+  return '<span class="badge '+cls+'">'+esc(sopProgressStatusLabel(status))+'</span>';
+}
+async function loadSopImplementationProgress(){
+  if(!db || !onlineMode) return;
+  try{
+    const [progress,history]=await Promise.all([
+      db.from('sop_implementation_progress').select('*').order('updated_at',{ascending:false}),
+      db.from('sop_implementation_progress_history').select('*').order('created_at',{ascending:false}).limit(100)
+    ]);
+    if(progress.error) throw progress.error;
+    if(history.error) throw history.error;
+    state.sopImplementationProgress=progress.data||[];
+    state.sopImplementationHistory=history.data||[];
+    renderSopImplementation();
+    renderSopImplementationDashboard();
+  }catch(err){showToast('Gagal memperbarui SOP Progress: '+(err?.message||'error'));}
+}
+function renderSopImplementationDashboard(){
+  const host=$('dashboardSopImplementation');
+  if(!host) return;
+  host.hidden=!sopProgressIsManagementViewer();
+  if(host.hidden) return;
+  const outlets=sopProgressOutlets();
+  const totalSops=state.sops.length;
+  const all=state.sopImplementationProgress||[];
+  const counts={VERIFIED:0,SUBMITTED:0,NEEDS_REVISION:0,IN_PROGRESS:0};
+  all.forEach(row=>{if(counts[row.status]!==undefined)counts[row.status]++;});
+  const total=outlets.length*totalSops;
+  const verified=all.filter(x=>x.status==='VERIFIED'&&outlets.some(o=>norm(o.name)===norm(x.outlet))).length;
+  const submitted=all.filter(x=>x.status==='SUBMITTED'&&outlets.some(o=>norm(o.name)===norm(x.outlet))).length;
+  const revision=all.filter(x=>x.status==='NEEDS_REVISION'&&outlets.some(o=>norm(o.name)===norm(x.outlet))).length;
+  const inProgress=all.filter(x=>x.status==='IN_PROGRESS'&&outlets.some(o=>norm(o.name)===norm(x.outlet))).length;
+  const cards=[
+    ['Terverifikasi',verified],['Menunggu Verifikasi',submitted],
+    ['Perlu Perbaikan',revision],['Dalam Proses',inProgress]
+  ];
+  const outletRows=outlets.map(outlet=>{
+    const rows=all.filter(x=>norm(x.outlet)===norm(outlet.name));
+    const done=rows.filter(x=>x.status==='VERIFIED').length;
+    const pending=rows.filter(x=>x.status==='SUBMITTED').length;
+    const revise=rows.filter(x=>x.status==='NEEDS_REVISION').length;
+    const pct=totalSops?done/totalSops*100:0;
+    return '<button type="button" class="sop-progress-outlet-row" data-sop-progress-dashboard-outlet="'+esc(outlet.name)+'">'+
+      '<span><strong>'+esc(outlet.name)+'</strong><small>'+done+'/'+totalSops+' SOP terverifikasi · '+pending+' menunggu · '+revise+' perlu perbaikan</small></span>'+
+      '<span class="sop-progress-outlet-pct">'+pct.toFixed(0)+'%</span></button>';
+  }).join('');
+  $('dashboardSopImplementationSummary').innerHTML=cards.map(([label,value])=>
+    '<div class="kpi"><div class="v">'+value+'</div><div class="l">'+label+'</div></div>').join('');
+  $('dashboardSopImplementationList').innerHTML=outletRows||'<div class="empty">Belum ada outlet aktif untuk dipantau.</div>';
+  $('dashboardSopImplementationNote').textContent='Persentase hanya menghitung SOP yang sudah diverifikasi SPV Area. Target: '+total+' kombinasi outlet × SOP.';
+  document.querySelectorAll('[data-sop-progress-dashboard-outlet]').forEach(btn=>btn.addEventListener('click',()=>{
+    switchTab('sopprogress');
+    if($('sopProgressOutlet')) $('sopProgressOutlet').value=btn.dataset.sopProgressDashboardOutlet;
+    renderSopImplementation();
+  }));
+}
+function renderSopImplementation(){
+  const host=$('sopImplementationList');
+  if(!host) return;
+  const outlets=sopProgressOutlets();
+  const select=$('sopProgressOutlet');
+  if(!select) return;
+  const current=select.value;
+  select.innerHTML=outlets.map(o=>'<option value="'+esc(o.name)+'">'+esc(o.name)+'</option>').join('');
+  if(outlets.some(o=>o.name===current)) select.value=current;
+  if(currentRole==='HEADBAR' && outlets.length) select.value=outlets[0].name;
+  select.disabled=currentRole==='HEADBAR'||outlets.length<=1;
+  const outlet=select.value;
+  const isHeadbar=currentRole==='HEADBAR';
+  const isSpv=currentRole==='SPV_AREA';
+  const isManager=sopProgressIsManagementViewer();
+  $('sopProgressEntryCard').hidden=!isHeadbar;
+  $('sopProgressVerificationNote').hidden=!isSpv;
+  $('sopProgressManagementNote').hidden=!isManager;
+  const formSop=$('sopProgressSop');
+  if(formSop && !formSop.dataset.ready){
+    formSop.innerHTML=state.sops.map(s=>'<option value="'+esc(s.code)+'">'+esc(s.code)+' · '+esc(s.title)+'</option>').join('');
+    formSop.dataset.ready='1';
+  }
+  const rows=state.sops.map(s=>{
+    const record=(state.sopImplementationProgress||[]).find(x=>norm(x.outlet)===norm(outlet)&&x.sop_code===s.code);
+    return {sop:s,record,status:record?.status||'NOT_STARTED'};
+  });
+  const visibleRows=rows.map(({sop,record,status})=>{
+    const note=record?.implementation_note?'<p class="sop-progress-note">'+esc(record.implementation_note)+'</p>':'';
+    const review=record?.review_note?'<p class="sop-progress-review"><strong>Catatan SPV:</strong> '+esc(record.review_note)+'</p>':'';
+    const reviewActions=isSpv&&status==='SUBMITTED'
+      ?'<div class="sop-progress-actions"><button type="button" class="primary-btn small-btn" data-sop-progress-review="approve" data-id="'+esc(record.id)+'">Verifikasi</button><button type="button" class="ghost-btn small-btn" data-sop-progress-review="revise" data-id="'+esc(record.id)+'">Minta Perbaikan</button></div>':'';
+    const editHint=isHeadbar&&['NOT_STARTED','IN_PROGRESS','NEEDS_REVISION'].includes(status)
+      ?'<div class="sop-progress-note">Pilih SOP ini pada formulir untuk memperbarui progres.</div>':'';
+    return '<article class="sop-progress-row"><div class="sop-progress-row-head"><div><strong>'+esc(sop.code)+' · '+esc(sop.title)+'</strong></div>'+sopProgressStatusBadge(status)+'</div>'+note+review+
+      (record?.submitted_at?'<small class="sop-progress-meta">Dikirim: '+new Date(record.submitted_at).toLocaleString('id-ID')+'</small>':'')+
+      (record?.reviewed_at?'<small class="sop-progress-meta">Ditinjau: '+new Date(record.reviewed_at).toLocaleString('id-ID')+'</small>':'')+
+      reviewActions+editHint+'</article>';
+  }).join('');
+  host.innerHTML=outlets.length?visibleRows:'<div class="empty">Tidak ada outlet yang berada dalam cakupan akses akun ini.</div>';
+  const history=(state.sopImplementationHistory||[]).filter(h=>norm(h.outlet)===norm(outlet)).slice(0,20);
+  $('sopProgressHistory').innerHTML=history.map(h=>'<div class="sop-progress-history-row"><strong>'+esc(h.sop_code)+' · '+esc(sopProgressStatusLabel(h.to_status))+'</strong><small>'+new Date(h.created_at).toLocaleString('id-ID')+' · '+esc(h.outlet)+'</small>'+(h.note?'<p>'+esc(h.note)+'</p>':'')+'</div>').join('')||'<div class="empty">Belum ada riwayat perubahan untuk outlet ini.</div>';
+  document.querySelectorAll('[data-sop-progress-review]').forEach(btn=>btn.addEventListener('click',async()=>{
+    if(!db||!onlineMode||currentRole!=='SPV_AREA')return;
+    const approved=btn.dataset.sopProgressReview==='approve';
+    const note=approved?(prompt('Catatan verifikasi (opsional):','')||null):prompt('Catatan perbaikan wajib diisi:','');
+    if(!approved&&!String(note||'').trim()){showToast('Catatan perbaikan wajib diisi.');return;}
+    btn.disabled=true;
+    try{
+      const {data,error}=await db.rpc('review_sop_implementation_progress',{p_progress_id:btn.dataset.id,p_approved:approved,p_review_note:note});
+      if(error)throw error;
+      if(data?.success===false)throw new Error(data.message||'Verifikasi gagal.');
+      await loadSopImplementationProgress();
+      showToast(approved?'SOP berhasil diverifikasi.':'Permintaan perbaikan berhasil dikirim.');
+    }catch(err){showToast('Gagal memproses verifikasi: '+(err?.message||'error'));btn.disabled=false;}
+  }));
+}
+async function saveSopImplementationProgress(submitForReview){
+  if(!db||!onlineMode||currentRole!=='HEADBAR'){showToast('Hanya Headbar / Outlet Leader yang dapat mengirim progres SOP.');return;}
+  const outlet=$('sopProgressOutlet').value;
+  const sopCode=$('sopProgressSop').value;
+  const note=$('sopProgressEntryNote').value.trim();
+  const selectedFiles=Array.from($('sopProgressEvidence').files||[]);
+  if(selectedFiles.length>5){showToast('Maksimal 5 foto bukti.');return;}
+  if(selectedFiles.some(f=>f.type!=='image/jpeg'||f.size>5*1024*1024)){showToast('Bukti harus JPG dan maksimal 5 MB per foto.');return;}
+  const existing=(state.sopImplementationProgress||[]).find(x=>norm(x.outlet)===norm(outlet)&&x.sop_code===sopCode);
+  if(existing&&['SUBMITTED','VERIFIED'].includes(existing.status)){showToast('Progres sedang diverifikasi atau sudah terverifikasi.');return;}
+  const paths=[...(existing?.evidence_paths||[])];
+  try{
+    for(const file of selectedFiles){
+      const path=currentUserId+'/'+Date.now()+'-'+crypto.randomUUID()+'.jpg';
+      const {error:uploadError}=await db.storage.from('sop-progress-evidence').upload(path,file,{contentType:'image/jpeg',upsert:false});
+      if(uploadError)throw uploadError;
+      paths.push(path);
+    }
+    if(paths.length>5)throw new Error('Total foto bukti maksimal 5. Hapus atau ganti bukti lama melalui proses revisi bersama SPV.');
+    if(submitForReview&&!paths.length)throw new Error('Lampirkan minimal satu foto bukti sebelum mengirim untuk verifikasi.');
+    const {data,error}=await db.rpc('submit_sop_implementation_progress',{
+      p_outlet:outlet,p_sop_code:sopCode,p_note:note,p_evidence_paths:paths,p_submit:submitForReview
+    });
+    if(error)throw error;
+    if(data?.success===false)throw new Error(data.message||'Simpan progres gagal.');
+    $('sopProgressEntryNote').value='';
+    $('sopProgressEvidence').value='';
+    await loadSopImplementationProgress();
+    showToast(submitForReview?'Progres SOP dikirim untuk verifikasi SPV Area.':'Progres SOP disimpan sebagai Dalam Proses.');
+  }catch(err){showToast('Gagal menyimpan SOP Progress: '+(err?.message||'error'));}
+}
+
 function renderAll(){
   applyRoleAccess();
   renderDashboard();
   renderRoleChangeRequests();
   renderAuditHistory();
   if(canAccessTab('sop')) renderSopControl();
+  if(canAccessTab('sopprogress')) renderSopImplementation();
   if(canAccessTab('coaching')) renderCoaching();
   if(canAccessTab('master')) renderMasterData();
   if(canAccessTab('performance')) { renderCrewPerformance(); renderCrewKpi(); }
@@ -2994,9 +3172,10 @@ function switchTab(tab){
   if(!canAccessTab(tab)){ showToast('Akses fitur ini dibatasi untuk role Anda.'); switchTab('dashboard'); return; }
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));
   document.querySelectorAll('.tab-panel').forEach(x=>x.classList.toggle('active',x.id==='tab-'+tab));
-  const titles={audit:['Audit Lapangan','Input cepat, dependent dropdown, dan auto-diagnosis.'],dashboard:['Dashboard','Operational control center untuk outlet, SOP, risk, dan coaching.'],sop:['SOP Control','Pantau kesiapan 32 SOP dan buka detail indikator.'],coaching:['Coaching','Kelola action, PIC, due date, dan SLA follow-up.'],performance:['Crew Performance','Analisis performa individu berdasarkan histori 32 SOP dan seluruh indikator.'],master:['Master Data','Kelola outlet, data crew, status, dan perpindahan penempatan.'],rolechange:[canApproveRoleRequests()?'Pengajuan & Approval Jabatan':'Pengajuan Jabatan','Perubahan jabatan crew melalui persetujuan HR, OM, atau GM.'],accountmanagement:['Role Management','Pengajuan dan persetujuan perubahan role akun.']};
+  const titles={audit:['Audit Lapangan','Input cepat, dependent dropdown, dan auto-diagnosis.'],dashboard:['Dashboard','Operational control center untuk outlet, SOP, risk, dan coaching.'],sop:['SOP Control','Pantau kesiapan master SOP dan buka detail indikator.'],sopprogress:['SOP Progress','Pantau implementasi SOP per outlet, bukti penerapan, dan verifikasi SPV Area.'],coaching:['Coaching','Kelola action, PIC, due date, dan SLA follow-up.'],performance:['Crew Performance','Analisis performa individu berdasarkan histori 32 SOP dan seluruh indikator.'],master:['Master Data','Kelola outlet, data crew, status, dan perpindahan penempatan.'],rolechange:[canApproveRoleRequests()?'Pengajuan & Approval Jabatan':'Pengajuan Jabatan','Perubahan jabatan crew melalui persetujuan HR, OM, atau GM.'],accountmanagement:['Role Management','Pengajuan dan persetujuan perubahan role akun.']};
   $('pageTitle').textContent=titles[tab][0]; $('pageSubtitle').textContent=titles[tab][1];
   if(tab==='sop') renderSopControl();
+  if(tab==='sopprogress') renderSopImplementation();
   if(tab==='dashboard') renderDashboard();
   if(tab==='master') renderMasterData();
   if(tab==='performance') renderCrewPerformance();
@@ -3395,6 +3574,14 @@ $('crewPerformanceList')?.addEventListener('click',e=>{const button=e.target.clo
 $('rangeFilter').addEventListener('change',renderDashboard);
 $('dashboardOutlet').addEventListener('change',renderDashboard);
 $('sopSearch').addEventListener('input',renderSopControl);
+$('sopProgressOutlet')?.addEventListener('change',renderSopImplementation);
+$('sopProgressSop')?.addEventListener('change',()=>{
+  const row=(state.sopImplementationProgress||[]).find(x=>norm(x.outlet)===norm($('sopProgressOutlet')?.value)&&x.sop_code===$('sopProgressSop')?.value);
+  if(row&&$('sopProgressEntryNote')) $('sopProgressEntryNote').value=row.implementation_note||'';
+});
+$('sopProgressSaveBtn')?.addEventListener('click',()=>saveSopImplementationProgress(false));
+$('sopProgressSubmitBtn')?.addEventListener('click',()=>saveSopImplementationProgress(true));
+$('sopProgressRefreshBtn')?.addEventListener('click',loadSopImplementationProgress);
 $('refreshBtn').addEventListener('click',async()=>{
   if(db){
     const ok=await initDB();
