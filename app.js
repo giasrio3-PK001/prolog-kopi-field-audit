@@ -3031,7 +3031,8 @@ function renderSopImplementationDashboard(){
     renderSopImplementation();
   }));
 }
-function renderSopImplementation(){
+let sopProgressRenderToken=0;
+async function renderSopImplementation(){
   const host=$('sopImplementationList');
   if(!host) return;
   const outlets=sopProgressOutlets();
@@ -3058,18 +3059,29 @@ function renderSopImplementation(){
     const record=(state.sopImplementationProgress||[]).find(x=>norm(x.outlet)===norm(outlet)&&x.sop_code===s.code);
     return {sop:s,record,status:record?.status||'NOT_STARTED'};
   });
-  const visibleRows=rows.map(({sop,record,status})=>{
+  const renderToken=++sopProgressRenderToken;
+  const visibleRows=(await Promise.all(rows.map(async ({sop,record,status})=>{
     const note=record?.implementation_note?'<p class="sop-progress-note">'+esc(record.implementation_note)+'</p>':'';
     const review=record?.review_note?'<p class="sop-progress-review"><strong>Catatan SPV:</strong> '+esc(record.review_note)+'</p>':'';
     const reviewActions=isSpv&&status==='SUBMITTED'
       ?'<div class="sop-progress-actions"><button type="button" class="primary-btn small-btn" data-sop-progress-review="approve" data-id="'+esc(record.id)+'">Verifikasi</button><button type="button" class="ghost-btn small-btn" data-sop-progress-review="revise" data-id="'+esc(record.id)+'">Minta Perbaikan</button></div>':'';
     const editHint=isHeadbar&&['NOT_STARTED','IN_PROGRESS','NEEDS_REVISION'].includes(status)
       ?'<div class="sop-progress-note">Pilih SOP ini pada formulir untuk memperbarui progres.</div>':'';
-    return '<article class="sop-progress-row"><div class="sop-progress-row-head"><div><strong>'+esc(sop.code)+' · '+esc(sop.title)+'</strong></div>'+sopProgressStatusBadge(status)+'</div>'+note+review+
+    let evidence='';
+    if(db&&onlineMode&&record?.evidence_paths?.length){
+      const urls=await Promise.all(record.evidence_paths.map(async path=>{
+        const {data,error}=await db.storage.from('sop-progress-evidence').createSignedUrl(path,300);
+        return !error&&data?.signedUrl?data.signedUrl:null;
+      }));
+      const valid=urls.filter(Boolean);
+      evidence=valid.length?'<div class="sop-progress-evidence-grid">'+valid.map((url,index)=>'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer"><img src="'+esc(url)+'" alt="Bukti SOP '+esc(sop.code)+' '+(index+1)+'" loading="lazy"></a>').join('')+'</div>':'<small class="sop-progress-meta">Foto bukti tercatat, tetapi belum dapat dimuat.</small>';
+    }
+    return '<article class="sop-progress-row"><div class="sop-progress-row-head"><div><strong>'+esc(sop.code)+' · '+esc(sop.title)+'</strong></div>'+sopProgressStatusBadge(status)+'</div>'+note+review+evidence+
       (record?.submitted_at?'<small class="sop-progress-meta">Dikirim: '+new Date(record.submitted_at).toLocaleString('id-ID')+'</small>':'')+
       (record?.reviewed_at?'<small class="sop-progress-meta">Ditinjau: '+new Date(record.reviewed_at).toLocaleString('id-ID')+'</small>':'')+
       reviewActions+editHint+'</article>';
-  }).join('');
+  }))).join('');
+  if(renderToken!==sopProgressRenderToken)return;
   host.innerHTML=outlets.length?visibleRows:'<div class="empty">Tidak ada outlet yang berada dalam cakupan akses akun ini.</div>';
   const history=(state.sopImplementationHistory||[]).filter(h=>norm(h.outlet)===norm(outlet)).slice(0,20);
   $('sopProgressHistory').innerHTML=history.map(h=>'<div class="sop-progress-history-row"><strong>'+esc(h.sop_code)+' · '+esc(sopProgressStatusLabel(h.to_status))+'</strong><small>'+new Date(h.created_at).toLocaleString('id-ID')+' · '+esc(h.outlet)+'</small>'+(h.note?'<p>'+esc(h.note)+'</p>':'')+'</div>').join('')||'<div class="empty">Belum ada riwayat perubahan untuk outlet ini.</div>';
