@@ -65,7 +65,7 @@ function canViewAccountRoleManagement(role=currentRole){ return ['GM','OM','HR',
 function canSubmitAccountRoleChange(role=currentRole){ return ['GM','OM','HR','SPV_AREA'].includes(role); }
 function allowedTabsForRole(role){
   // Headbar / Outlet Leader shares one role and cannot access management accounts.
-  if(role==='HEADBAR') return ['dashboard','audit'];
+  if(role==='HEADBAR') return ['dashboard','audit','rolechange'];
   if(role==='UNKNOWN') return ['dashboard','audit'];
   const tabs=['dashboard','audit','sop','coaching','performance','master','rolechange'];
   if(canViewAccountRoleManagement(role)) tabs.push('accountmanagement');
@@ -2867,10 +2867,15 @@ async function loadRoleChangeRequests(){
   if(!db || !onlineMode || !currentUserId) return;
   try{
     const {data,error}=await db.from('role_change_requests')
-      .select('*').order('created_at',{ascending:false}).limit(100);
+      .select('*').order('created_at',{ascending:false}).limit(200);
     if(error) throw error;
     state.roleChangeError='';
-    state.roleChangeRequests=data || [];
+    const rows=data || [];
+    // Headbar sees request history only for their assigned outlet(s), not other outlets.
+    const allowedOutlets=new Set(Array.from(currentUserOutletNames).map(norm));
+    state.roleChangeRequests=currentRole==='HEADBAR'
+      ? rows.filter(req=>allowedOutlets.has(norm(req.subject_outlet || req.outlet || '')))
+      : rows;
   }catch(err){
     state.roleChangeError=err?.message || 'Gagal membaca permohonan.';
     state.roleChangeRequests=[];
@@ -2887,6 +2892,7 @@ function renderRoleChangeRequests(){
   const isReviewer=canApproveRoleRequests();
   const eligible=canSubmitRoleRequest();
   if(formCard) formCard.hidden=!eligible;
+  if(currentRole==='HEADBAR' && refresh) refresh.hidden=false;
   const pageTitle=$('roleRequestPageTitle');
   const formTitle=$('roleRequestFormTitle');
   if(pageTitle) pageTitle.textContent=currentRole==='HEADBAR'?'Pengajuan Jabatan Crew':'Pengajuan & Approval Jabatan Crew';
