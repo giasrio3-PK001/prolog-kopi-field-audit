@@ -1989,7 +1989,9 @@ function renderMasterCrews(){
     if(c.hasAssignment){
       actions += ` <button type="button" class="ghost-btn" data-crew-roll="${esc(c.crew_id)}">Pindah Outlet</button>
         <button type="button" class="danger-btn small-btn" data-crew-deactivate="${esc(c.crew_id)}">Nonaktifkan</button>`;
-    } else if(!c.active){
+    } else if(c.active){
+      actions += ` <button type="button" class="primary-btn small-btn" data-crew-assign="${esc(c.crew_id)}">Tempatkan Outlet</button>`;
+    } else {
       actions += ` <button type="button" class="primary-btn small-btn" data-crew-reactivate="${esc(c.crew_id)}">Aktifkan</button>`;
     }
     return `<article class="master-row"><div class="master-row-copy"><div class="master-row-title">${esc(c.name)} <span class="master-id">${esc(c.crew_id)}</span></div>
@@ -2000,13 +2002,14 @@ function renderMasterCrews(){
       </article>`;
   }).join('') || '<div class="empty">Crew tidak ditemukan untuk filter ini.</div>';
 
-  const current = crewMasterRows().filter(c=>c.hasAssignment);
-  const inactive = crewMasterRows().filter(c=>!c.hasAssignment && !c.active);
+  const activeCrew = crewMasterRows().filter(c=>c.active);
+  const current = activeCrew.filter(c=>c.hasAssignment);
+  const inactive = crewMasterRows().filter(c=>!c.active);
   const moveSelect = $('crewMoveCrew');
   const reactivateSelect = $('crewReactivateCrew');
   const oldMove = moveSelect?.value || '';
   const oldReactivate = reactivateSelect?.value || '';
-  setSelectOptions(moveSelect, current, c=>c.crew_id, c=>`${c.name} · ${c.outlet||'Outlet tidak diketahui'}`, 'Pilih crew aktif');
+  setSelectOptions(moveSelect, activeCrew, c=>c.crew_id, c=>`${c.name} · ${c.outlet||'Belum ada penempatan'}`, 'Pilih crew aktif');
   setSelectOptions(reactivateSelect, inactive, c=>c.crew_id, c=>`${c.name} · ${c.crew_id}`, 'Pilih crew nonaktif');
   if(moveSelect && current.some(c=>String(c.crew_id)===oldMove)) moveSelect.value = oldMove;
   if(reactivateSelect && inactive.some(c=>String(c.crew_id)===oldReactivate)) reactivateSelect.value = oldReactivate;
@@ -3268,6 +3271,16 @@ $('masterCrewList').addEventListener('click',async e=>{
   const edit=e.target.closest('[data-crew-edit]');
   if(edit){startCrewEdit(edit.dataset.crewEdit);return;}
   const roll=e.target.closest('[data-crew-roll]');
+  const assign=e.target.closest('[data-crew-assign]');
+  if(assign){
+    $('crewMoveCrew').value=assign.dataset.crewAssign;
+    syncCrewMoveMinimumDate();
+    const crew=crewMasterRows().find(c=>String(c.crew_id)===String(assign.dataset.crewAssign));
+    if(crew?.position && [...$('crewMovePosition').options].some(o=>o.value===crew.position)) $('crewMovePosition').value=crew.position;
+    $('crewMoveForm').scrollIntoView({behavior:'smooth',block:'start'});
+    showToast('Crew aktif belum memiliki penempatan. Pilih outlet tujuan dan tanggal mulai.');
+    return;
+  }
   if(roll){
     $('crewMoveCrew').value=roll.dataset.crewRoll;
     syncCrewMoveMinimumDate();
@@ -3334,16 +3347,21 @@ $('crewMoveForm').addEventListener('submit',async e=>{
   const startDate=$('crewMoveStartDate').value || today(), notes=$('crewMoveNotes').value.trim() || null;
   if(!crewId||!outlet||!position){showToast('Pilih crew, outlet tujuan, dan jabatan.');return;}
   const crew=crewMasterRows().find(c=>String(c.crew_id)===String(crewId));
-  if(crew?.start_date && startDate <= crew.start_date){
+  if(crew?.hasAssignment && crew?.start_date && startDate <= crew.start_date){
     syncCrewMoveMinimumDate();
     showToast(`Tanggal mulai perpindahan harus setelah ${crew.start_date}. Tanggal disesuaikan ke ${$('crewMoveStartDate').value}.`);
     return;
   }
-  if(crew?.outlet===outlet){
+  if(crew?.hasAssignment && crew?.outlet===outlet){
     if(!confirm(`Crew ini sudah ditempatkan di ${outlet}. Lanjutkan untuk membuat penempatan baru pada outlet yang sama?`))return;
-  }else if(!confirm(`Pindahkan ${crew?.name||crewId} ke ${outlet}? Riwayat penempatan lama akan tetap disimpan.`))return;
+  }else if(crew?.hasAssignment && !confirm(`Pindahkan ${crew?.name||crewId} ke ${outlet}? Riwayat penempatan lama akan tetap disimpan.`))return;
+  else if(!crew?.hasAssignment && !confirm(`Tempatkan ${crew?.name||crewId} ke ${outlet}? Riwayat penempatan lama akan tetap disimpan.`))return;
   try{
-    await runCrewRpc('roll_crew',{p_crew_id:crewId,p_new_outlet:outlet,p_start_date:startDate,p_position:position,p_notes:notes},'Perpindahan crew berhasil disimpan.');
+    if(crew?.hasAssignment){
+      await runCrewRpc('roll_crew',{p_crew_id:crewId,p_new_outlet:outlet,p_start_date:startDate,p_position:position,p_notes:notes},'Perpindahan crew berhasil disimpan.');
+    }else{
+      await runCrewRpc('assign_active_crew',{p_crew_id:crewId,p_outlet:outlet,p_start_date:startDate,p_position:position,p_notes:notes},'Penempatan crew berhasil disimpan.');
+    }
     $('crewMoveForm').reset();$('crewMoveStartDate').value=today();syncCrewMoveMinimumDate();
   }catch(err){showToast('Gagal memindahkan crew: '+(err?.message||'error'));}
 });
