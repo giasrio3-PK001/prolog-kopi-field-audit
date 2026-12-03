@@ -1,4 +1,4 @@
-const CACHE = 'prolog-field-audit-v10-audit-validation';
+const CACHE = 'prolog-field-audit-v11-network-first-20261204';
 
 const ASSETS = [
   './',
@@ -10,43 +10,77 @@ const ASSETS = [
   './manifest.webmanifest'
 ];
 
-self.addEventListener('install', e => {
-  e.waitUntil(
+const NETWORK_FIRST_PATHS = new Set([
+  '/',
+  '/index.html',
+  '/app.js',
+  '/config.js',
+  '/styles.css',
+  '/data/seed.js',
+  '/manifest.webmanifest'
+]);
+
+self.addEventListener('install', event => {
+  event.waitUntil(
     caches.open(CACHE)
-      .then(c => c.addAll(ASSETS))
+      .then(cache => cache.addAll(ASSETS))
       .then(() => self.skipWaiting())
   );
 });
 
-self.addEventListener('activate', e => {
-  e.waitUntil(
+self.addEventListener('activate', event => {
+  event.waitUntil(
     caches.keys()
-      .then(keys =>
-        Promise.all(
-          keys
-            .filter(k => k !== CACHE)
-            .map(k => caches.delete(k))
-        )
-      )
+      .then(keys => Promise.all(
+        keys.filter(key => key !== CACHE).map(key => caches.delete(key))
+      ))
       .then(() => self.clients.claim())
   );
 });
 
-self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
 
-  e.respondWith(
-    caches.match(e.request).then(cached => {
-      if (cached) return cached;
+  const url = new URL(request.url);
 
-      return fetch(e.request).then(res => {
-        const copy = res.clone();
+  // Supabase, CDN, dan semua host eksternal tidak boleh masuk cache aplikasi.
+  if (url.origin !== self.location.origin) return;
 
-        caches.open(CACHE).then(c => {
-          c.put(e.request, copy);
+  const isAppShell = request.mode === 'navigate' || NETWORK_FIRST_PATHS.has(url.pathname);
+
+  if (isAppShell) {
+    // Selalu ambil build terbaru saat online. Cache hanya menjadi fallback offline.
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      try {
+        const response = await fetch(new Request(request, { cache: 'no-store' }));
+        if (response && response.ok) {
+          await cache.put(request, response.clone());
+        }
+        return response;
+      } catch (error) {
+        const cached = await caches.match(request) || await caches.match('./index.html');
+        if (cached) return cached;
+        return new Response('Aplikasi sedang offline dan belum memiliki salinan lokal.', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' }
         });
+      }
+    })());
+    return;
+  }
 
-        return res;
+  // Asset non-kritis tetap tersedia offline; asset aplikasi inti selalu network-first.
+  event.respondWith(
+    caches.match(request).then(cached => {
+      if (cached) return cached;
+      return fetch(request).then(response => {
+        if (response && response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then(cache => cache.put(request, copy));
+        }
+        return response;
       });
     })
   );
