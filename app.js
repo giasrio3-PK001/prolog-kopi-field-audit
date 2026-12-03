@@ -2433,7 +2433,18 @@ $('crewEvaluationCaseList')?.addEventListener('click',async e=>{
   if((['REQUEST_REVISION','REJECTED'].includes(btn.dataset.evalReview)||isDeactivationApproval)&&!notes.trim()){showToast('Catatan wajib diisi.');return;}
   try{
     const {error}=await db.rpc('review_crew_evaluation_case',{p_case_id:btn.dataset.caseId,p_action:btn.dataset.evalReview,p_notes:notes||null});
-    if(error)throw error;showToast(isDeactivationApproval?'Rekomendasi nonaktif disetujui dan crew dinonaktifkan.':'Review berhasil disimpan.');await loadCrewEvaluationCases();
+    if(error)throw error;
+    showToast(isDeactivationApproval?'Rekomendasi nonaktif disetujui dan crew dinonaktifkan.':'Review berhasil disimpan.');
+    await loadCrewEvaluationCases();
+    if(isDeactivationApproval){
+      try{
+        await refreshMasterData();
+        showToast('Keputusan tersimpan. Status crew dan penempatan Master Data sudah diperbarui.');
+      }catch(refreshErr){
+        console.warn('Keputusan nonaktif tersimpan, tetapi Master Data gagal diperbarui:',refreshErr?.message||refreshErr);
+        showToast('Keputusan tersimpan, tetapi Master Data belum dapat diperbarui. Muat ulang data.');
+      }
+    }
   }catch(err){showToast('Gagal menyimpan review: '+(err?.message||'error'));}
 });
 function renderCrewPerformance(){
