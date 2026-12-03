@@ -5,7 +5,7 @@
   "trailingSlash": false,
   "headers": [
     {
-      "source": "/config.js",
+      "source": "/(index.html|app.js|config.js|styles.css|sw.js)",
       "headers": [
         {
           "key": "Cache-Control",
