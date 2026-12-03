@@ -3,7 +3,11 @@ import { writeFileSync } from 'node:fs';
 // The Preview deployment for this branch must always use the isolated
 // Development Supabase project, regardless of Vercel Preview env vars.
 const gitBranch = process.env.VERCEL_GIT_COMMIT_REF || '';
-const isDevelopmentBranch = gitBranch === 'kpi-evaluasi-jabatan';
+const DEVELOPMENT_BRANCHES = new Set([
+  'kpi-evaluasi-jabatan',
+  'feature/sop-progress-workflow'
+]);
+const isDevelopmentBranch = DEVELOPMENT_BRANCHES.has(gitBranch);
 
 const developmentConfig = {
   SUPABASE_URL: 'https://cbqqyclmlqlmackmzjfa.supabase.co',
