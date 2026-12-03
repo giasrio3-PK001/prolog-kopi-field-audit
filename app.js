@@ -2966,10 +2966,12 @@ function sopProgressOutlets(){
     String(o.status||'ACTIVE').toUpperCase()==='ACTIVE' &&
     !SOP_PROGRESS_EXCLUDED_OUTLETS.has(norm(o.name))
   );
-  if(['HEADBAR','SPV_AREA'].includes(currentRole)){
+  if(currentRole==='HEADBAR'){
     const allowed=new Set(Array.from(currentUserOutletNames).map(norm));
     return active.filter(o=>allowed.has(norm(o.name)));
   }
+  // SPV Area memiliki cakupan seluruh outlet operasional; assignment per outlet
+  // hanya membatasi Headbar, bukan kewenangan verifikasi SPV.
   return active;
 }
 function sopProgressStatusLabel(status){
