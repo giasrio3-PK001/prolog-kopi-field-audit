@@ -441,3 +441,33 @@ input:focus,select:focus,textarea:focus{
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}
 }
+
+
+/* Initial session restore screen: never flash the credential form on refresh. */
+#appBootGate{
+  position:fixed;inset:0;z-index:2147483000;
+  display:flex;align-items:center;justify-content:center;
+  padding:20px;background:#f5f2ec;
+}
+#appBootGate[hidden]{display:none!important}
+.app-boot-card{
+  width:min(100%,360px);padding:34px 28px 30px;
+  border:1px solid #e9e2da;border-radius:20px;
+  background:#fff;text-align:center;
+  box-shadow:0 12px 38px rgba(46,35,25,.07)
+}
+.app-boot-mark{
+  display:grid;place-items:center;width:48px;height:48px;
+  margin:0 auto 16px;border-radius:14px;background:#29221d;
+  color:#fff;font-size:13px;font-weight:900;letter-spacing:.04em
+}
+.app-boot-brand{font-size:12px;font-weight:900;letter-spacing:.15em;color:#8f6947}
+.app-boot-title{margin-top:15px;color:#29221d;font-size:17px;font-weight:800}
+.app-boot-subtitle{margin-top:6px;color:#81786e;font-size:12px}
+.app-boot-spinner{
+  display:block;width:22px;height:22px;margin:22px auto 0;
+  border:2px solid #eee6dc;border-top-color:#a86f3e;border-radius:50%;
+  animation:appBootSpin .8s linear infinite
+}
+@keyframes appBootSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.app-boot-spinner{animation:none}}
