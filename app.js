@@ -600,7 +600,6 @@ function showLoginScreen(message=''){
         applyRoleAccess();
         renderAll();
         setConnection('• Realtime aktif','connection');
-        showReleaseNotesIfNeeded();
 
       }catch(err){
         console.warn('Login gagal:', err);
