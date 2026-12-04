@@ -199,6 +199,11 @@ function rebuildSopProgress(){
   state.sopProgress = Array.from(map.values()).sort((a,b)=>a.sop_code.localeCompare(b.sop_code));
 }
 
+function hideBootScreen(){
+  const gate=document.getElementById('appBootGate');
+  if(gate) gate.hidden=true;
+}
+
 function setLoginProgress(message){
   const box=$('authError');
   if(box){
@@ -341,6 +346,7 @@ async function initDB(){
     // Complete login as soon as identity, access scope, and operational core data are ready.
     // Ancillary modules must never keep the login overlay open.
     renderAll();
+    hideBootScreen();
     hideLoginScreen();
     setConnection('• Realtime aktif','connection');
     subscribeRealtime();
@@ -389,6 +395,7 @@ function showWelcomePopup(email=''){
 }
 
 function showLoginScreen(message=''){
+  hideBootScreen();
   let gate = $('authGate');
 
   if(!gate){
@@ -3656,8 +3663,6 @@ window.addEventListener('online',async()=>{
 });
 
 (async function boot(){
-  showLoginScreen();
-
   initLookups();
   initFormDefaults();
 
@@ -3669,6 +3674,7 @@ window.addEventListener('online',async()=>{
     await syncPending();
     renderAll();
   }else if(!db && (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY || cfg.FORCE_LOCAL)){
+    hideBootScreen();
     seedLocal();
     renderAll();
     setConnection('• Lokal / Offline','connection');
