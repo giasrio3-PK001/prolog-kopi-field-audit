@@ -41,7 +41,7 @@ let currentUserEmail = '';
 let currentUserId = '';
 let currentRole = 'UNKNOWN';
 let currentUserOutletNames = new Set();
-const MANAGEMENT_ROLES = new Set(['gm','om','hr','spv_area']);
+const MANAGEMENT_ROLES = new Set(['gm','om','hr','spv_area','spv_kitchen']);
 function resolveRole(roles=[]){
   // Terima varias format penulisan, misalnya "SPV Area", "SPV-Area", atau "spv_area".
   const normalized = new Set((roles || []).map(role => norm(role).replace(/[\s-]+/g, '_')));
@@ -51,6 +51,7 @@ function resolveRole(roles=[]){
   if(normalized.has('om')) return 'OM';
   if(normalized.has('hr')) return 'HR';
   if(normalized.has('spv_area') || normalized.has('spv')) return 'SPV_AREA';
+  if(normalized.has('spv_kitchen')) return 'SPV_KITCHEN';
   if(normalized.has('headbar')) return 'HEADBAR';
   return 'UNKNOWN';
 }
@@ -68,6 +69,7 @@ function canSubmitAccountRoleChange(role=currentRole){ return ['GM','OM','HR','S
 function allowedTabsForRole(role){
   // Headbar / Outlet Leader shares one role and cannot access management accounts.
   if(role==='HEADBAR') return ['dashboard','audit','rolechange','sopprogress'];
+  if(role==='SPV_KITCHEN') return ['dashboard','sopprogress'];
   if(role==='UNKNOWN') return ['dashboard','audit'];
   const tabs=['dashboard','audit','sop','sopprogress','coaching','performance','master','rolechange'];
   if(canViewAccountRoleManagement(role)) tabs.push('accountmanagement');
@@ -376,6 +378,7 @@ function showWelcomePopup(email=''){
   else if(currentRole==='OM') greeting='Halo OM';
   else if(currentRole==='HR') greeting='Halo HR';
   else if(currentRole==='SPV_AREA') greeting='Halo SPV Area';
+  else if(currentRole==='SPV_KITCHEN') greeting='Halo SPV Kitchen';
   else if(currentRole==='HEADBAR') greeting='Halo Headbar';
   const old=document.getElementById('welcomePopup'); if(old) old.remove();
   const modal=document.createElement('div'); modal.id='welcomePopup'; modal.setAttribute('role','dialog'); modal.setAttribute('aria-modal','true');
@@ -2595,7 +2598,7 @@ function openCrewPerformance(name){
 
 
 function accountRoleLabel(role){
-  const labels={gm:'GM',om:'OM',spv_area:'SPV Area',hr:'HR',headbar:'Headbar / Outlet Leader'};
+  const labels={gm:'GM',om:'OM',spv_area:'SPV Area',spv_kitchen:'SPV Kitchen',hr:'HR',headbar:'Headbar / Outlet Leader'};
   return labels[norm(role)] || (role?'Role tidak dikenal':'Belum diberi role');
 }
 function formatAccountDate(value){
@@ -2984,7 +2987,7 @@ function renderRoleChangeRequests(){
 
 
 function sopProgressIsManagementViewer(){
-  return ['GM','OM','HR'].includes(currentRole);
+  return ['GM','OM','HR','SPV_KITCHEN'].includes(currentRole);
 }
 const SOP_PROGRESS_EXCLUDED_OUTLETS = new Set(['outlet tes 001']);
 function sopProgressOutlets(){
