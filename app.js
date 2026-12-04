@@ -348,6 +348,7 @@ async function initDB(){
     renderAll();
     hideBootScreen();
     hideLoginScreen();
+    showReleaseNotesIfNeeded();
     setConnection('• Realtime aktif','connection');
     subscribeRealtime();
 
@@ -377,21 +378,63 @@ async function initDB(){
   }
 }
 
-function showWelcomePopup(email=''){
-  let greeting='Halo!';
-  if(currentRole==='GM') greeting='Halo GM';
-  else if(currentRole==='OM_HR_SPV') greeting='Halo OM, HR, SPV';
-  else if(currentRole==='OM') greeting='Halo OM';
-  else if(currentRole==='HR') greeting='Halo HR';
-  else if(currentRole==='SPV_AREA') greeting='Halo SPV Area';
-  else if(currentRole==='SPV_KITCHEN') greeting='Halo SPV Kitchen';
-  else if(currentRole==='HEADBAR') greeting='Halo Headbar';
-  const old=document.getElementById('welcomePopup'); if(old) old.remove();
-  const modal=document.createElement('div'); modal.id='welcomePopup'; modal.setAttribute('role','dialog'); modal.setAttribute('aria-modal','true');
-  modal.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.68);display:flex;align-items:center;justify-content:center;padding:18px;backdrop-filter:blur(4px)';
-  modal.innerHTML=`<div style="width:100%;max-width:440px;background:#fff;border-radius:20px;padding:30px 24px;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.22);font-family:inherit"><div style="font-size:12px;letter-spacing:2px;font-weight:800;color:#a47743;margin-bottom:12px">PROLOG KOPI · FIELD AUDIT</div><h2 style="font-size:26px;margin:0 0 12px;color:#182230">${greeting}</h2><p style="font-size:17px;line-height:1.6;color:#475467;margin:0 0 24px;font-weight:600">Dari PROLOG, Kita BERDIALOG.</p><button id="welcomeContinue" style="width:100%;border:0;border-radius:12px;padding:14px;background:#182230;color:white;font-size:15px;font-weight:800;cursor:pointer">Masuk Dashboard</button></div>`;
+const CURRENT_RELEASE = {
+  version: '2026.12.04.2',
+  title: 'Pembaruan Prolog Kopi Field Audit',
+  date: '4 Desember 2026',
+  items: [
+    {title:'Penyegaran tampilan aplikasi',detail:'Navigasi, dashboard, kartu informasi, dan tata letak dibuat lebih konsisten dan mudah dibaca.'},
+    {title:'Akses SPV Kitchen diselaraskan',detail:'SPV Kitchen memperoleh akses manajemen dan Audit Lapangan setara SPV Area, dengan pengecualian pada menu SOP Progress.'},
+    {title:'Pemulihan sesi login',detail:'Saat halaman di-refresh, sesi akun dipulihkan tanpa menampilkan form login sesaat. Logout tetap mengakhiri sesi.'}
+  ]
+};
+
+function showReleaseNotesIfNeeded(){
+  if(!currentUserId) return false;
+  const storageKey='pk_release_seen:'+currentUserId+':'+CURRENT_RELEASE.version;
+  try{
+    if(localStorage.getItem(storageKey)==='1') return false;
+  }catch(error){
+    console.warn('Status changelog tidak dapat dibaca:',error);
+  }
+
+  const old=document.getElementById('releaseNotesPopup');
+  if(old) old.remove();
+
+  const modal=document.createElement('div');
+  modal.id='releaseNotesPopup';
+  modal.setAttribute('role','dialog');
+  modal.setAttribute('aria-modal','true');
+  modal.setAttribute('aria-labelledby','releaseNotesTitle');
+  modal.style.cssText='position:fixed;inset:0;z-index:100001;background:rgba(20,18,16,.66);display:flex;align-items:center;justify-content:center;padding:18px;backdrop-filter:blur(5px);overflow-y:auto';
+  const items=CURRENT_RELEASE.items.map((item,index)=>
+    '<div style="display:flex;gap:12px;padding:13px 0;border-bottom:1px solid #eee9e3">'+
+      '<span style="flex:0 0 27px;height:27px;display:grid;place-items:center;border-radius:9px;background:#f3eee8;color:#765333;font-size:12px;font-weight:900">'+(index+1)+'</span>'+
+      '<div><div style="font-size:14px;font-weight:800;color:#29231f">'+esc(item.title)+'</div>'+
+      '<div style="margin-top:4px;font-size:12px;line-height:1.6;color:#746d66">'+esc(item.detail)+'</div></div>'+
+    '</div>'
+  ).join('');
+  modal.innerHTML='<div style="width:100%;max-width:510px;max-height:min(88vh,720px);overflow:auto;background:#fff;border:1px solid #eee7df;border-radius:20px;padding:25px 24px 20px;box-shadow:0 24px 70px rgba(0,0,0,.25);font-family:inherit">'+
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px">'+
+      '<div style="font-size:11px;letter-spacing:1.8px;font-weight:900;color:#98724e">PROLOG KOPI · RELEASE NOTES</div>'+
+      '<span style="padding:5px 9px;border-radius:20px;background:#f5f1eb;color:#7a6046;font-size:10px;font-weight:800">VERSI '+esc(CURRENT_RELEASE.version)+'</span>'+
+    '</div>'+
+    '<h2 id="releaseNotesTitle" style="font-size:23px;line-height:1.25;margin:0;color:#24201c">'+esc(CURRENT_RELEASE.title)+'</h2>'+
+    '<p style="margin:7px 0 13px;color:#8a8178;font-size:12px">'+esc(CURRENT_RELEASE.date)+' · Berikut pembaruan yang tersedia untuk akun Anda.</p>'+
+    '<div>'+items+'</div>'+
+    '<button id="releaseNotesContinue" type="button" style="width:100%;margin-top:19px;border:0;border-radius:11px;padding:14px;background:#29221d;color:#fff;font-size:14px;font-weight:800;cursor:pointer">Mengerti, masuk Dashboard</button>'+
+    '<div style="margin-top:10px;text-align:center;color:#9a928a;font-size:10px">Informasi ini hanya ditampilkan sekali untuk setiap akun pada versi ini.</div>'+
+  '</div>';
   document.body.appendChild(modal);
-  const close=()=>modal.remove(); modal.querySelector('#welcomeContinue').addEventListener('click',close); modal.addEventListener('click',e=>{if(e.target===modal) close();});
+
+  const close=()=>{
+    try{localStorage.setItem(storageKey,'1');}
+    catch(error){console.warn('Status changelog tidak dapat disimpan:',error);}
+    modal.remove();
+  };
+  modal.querySelector('#releaseNotesContinue').addEventListener('click',close);
+  modal.querySelector('#releaseNotesContinue').focus();
+  return true;
 }
 
 function showLoginScreen(message=''){
@@ -557,7 +600,6 @@ function showLoginScreen(message=''){
         applyRoleAccess();
         renderAll();
         setConnection('• Realtime aktif','connection');
-        showWelcomePopup(email);
 
       }catch(err){
         console.warn('Login gagal:', err);
