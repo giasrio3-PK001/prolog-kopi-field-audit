@@ -2664,7 +2664,7 @@ function renderAccountRoleManagement(){
   if(targets.some(account=>String(account.user_id)===previousTarget))targetSelect.value=previousTarget;
   if(requestedRoleSelect){
     const oldRole=requestedRoleSelect.value;
-    const roleChoices=isSpvArea?[['spv_area','SPV Area']]:[['gm','GM'],['om','OM'],['spv_area','SPV Area'],['hr','HR'],['headbar','Headbar / Outlet Leader']];
+    const roleChoices=isSpvArea?[['spv_area','SPV Area']]:[['gm','GM'],['om','OM'],['spv_area','SPV Area'],['spv_kitchen','SPV Kitchen'],['hr','HR'],['headbar','Headbar / Outlet Leader']];
     requestedRoleSelect.innerHTML='<option value="">Pilih role tujuan</option>'+roleChoices.map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join('');
     if(roleChoices.some(([value])=>value===oldRole))requestedRoleSelect.value=oldRole;
     requestedRoleSelect.disabled=!canSubmit;
