@@ -64,12 +64,12 @@ function scopeOutletsForCurrentUser(outlets=[]){
   return outlets.filter(outlet => allowedNames.has(norm(outlet.name)));
 }
 function canManageAccountRoles(role=currentRole){ return ['GM','OM','HR'].includes(role); }
-function canViewAccountRoleManagement(role=currentRole){ return ['GM','OM','HR','SPV_AREA'].includes(role); }
-function canSubmitAccountRoleChange(role=currentRole){ return ['GM','OM','HR','SPV_AREA'].includes(role); }
+function canViewAccountRoleManagement(role=currentRole){ return ['GM','OM','HR','SPV_AREA','SPV_KITCHEN'].includes(role); }
+function canSubmitAccountRoleChange(role=currentRole){ return ['GM','OM','HR','SPV_AREA','SPV_KITCHEN'].includes(role); }
 function allowedTabsForRole(role){
   // Headbar / Outlet Leader shares one role and cannot access management accounts.
   if(role==='HEADBAR') return ['dashboard','audit','rolechange','sopprogress'];
-  if(role==='SPV_KITCHEN') return ['dashboard','sopprogress'];
+  if(role==='SPV_KITCHEN') return ['dashboard','audit','sop','coaching','performance','master','rolechange','accountmanagement'];
   if(role==='UNKNOWN') return ['dashboard','audit'];
   const tabs=['dashboard','audit','sop','sopprogress','coaching','performance','master','rolechange'];
   if(canViewAccountRoleManagement(role)) tabs.push('accountmanagement');
@@ -85,7 +85,7 @@ function applyRoleAccess(){
   const roleTab=$('roleChangeTab');
   if(roleTab) roleTab.textContent=canApproveRoleRequests()?'Pengajuan & Approval':'Pengajuan Jabatan';
   const evaluationPanel=$('crewEvaluationWorkflow');
-  if(evaluationPanel) evaluationPanel.hidden=!['GM','OM','HR','SPV_AREA'].includes(currentRole);
+  if(evaluationPanel) evaluationPanel.hidden=!['GM','OM','HR','SPV_AREA','SPV_KITCHEN'].includes(currentRole);
   // Hide dashboard shortcut buttons to restricted modules for Headbar.
   const restrictedShortcuts=['goSopBtn'];
   restrictedShortcuts.forEach(id=>{const el=$(id);if(el)el.hidden=!canAccessTab('sop');});
@@ -2255,7 +2255,7 @@ async function loadCrewKpi(){
     if(error)throw error;
     crewKpiRows=Array.isArray(data)?data:[];
     crewKpiLoadError='';
-    if(['GM','OM','HR','SPV_AREA'].includes(currentRole)){
+    if(['GM','OM','HR','SPV_AREA','SPV_KITCHEN'].includes(currentRole)){
       try{
         const syncResult=await db.rpc('sync_crew_evaluation_cases');
         if(syncResult.error) throw syncResult.error;
@@ -2290,7 +2290,7 @@ function renderCrewKpi(){
   host.innerHTML=rows.map(r=>{
     const score=r.avg_score_90d===null||r.avg_score_90d===undefined?'—':Number(r.avg_score_90d).toFixed(2);
     const sample=Number(r.audit_session_count_90d||0);
-    const actionable=sample>=5 && ['OM','HR','SPV_AREA','OM_HR_SPV'].includes(currentRole) && ['PROMOTION_CANDIDATE','REVIEW_DOWNWARD'].includes(r.recommendation);
+    const actionable=sample>=5 && ['OM','HR','SPV_AREA','SPV_KITCHEN','OM_HR_SPV'].includes(currentRole) && ['PROMOTION_CANDIDATE','REVIEW_DOWNWARD'].includes(r.recommendation);
     const actionLabel=r.recommendation==='PROMOTION_CANDIDATE'?'Buat pengajuan promosi':'Buat pengajuan demosi';
     return '<article class="crew-performance-card"><div class="crew-performance-card-head"><div class="crew-performance-identity"><strong>'+esc(r.crew_name||'Nama tidak tersedia')+'</strong><span class="master-id">'+esc(r.crew_id||'')+'</span><div class="row-sub">'+esc(r.current_outlet||'Outlet tidak tercatat')+' · '+esc(r.master_position||'Jabatan tidak tercatat')+'</div></div><div class="crew-performance-score"><strong>'+score+'</strong><small>Rata-rata / 5</small></div></div><div class="crew-performance-metrics"><span class="mini">'+sample+'/5 sesi minimum</span><span class="mini">'+Number(r.total_indicator_ratings_90d||0)+' penilaian indikator</span><span class="mini">Audit terakhir: '+esc(r.last_audit_date_90d||'—')+'</span></div>'+crewKpiBadge(r.recommendation)+(sample<5?'<div class="performance-no-data">Belum memenuhi sampel minimum. Rekomendasi belum dapat ditetapkan.</div>':'')+(actionable?'<div style="margin-top:12px"><button type="button" class="primary-btn small-btn" data-kpi-request="'+esc(r.crew_id)+'" data-kpi-request-type="'+(r.recommendation==='PROMOTION_CANDIDATE'?'promotion':'demotion')+'">'+actionLabel+'</button></div>':'')+'</article>';
   }).join('')||'<div class="empty">Tidak ada crew sesuai filter.</div>';
@@ -2329,7 +2329,7 @@ function renderCrewEvaluationCases(){
   const panel=$('crewEvaluationWorkflow');
   if(panel)panel.hidden=!['GM','OM','HR','SPV_AREA'].includes(currentRole);
   if(state.crewEvaluationError){host.innerHTML='<div class="empty">Kasus evaluasi belum dapat dimuat: '+esc(state.crewEvaluationError)+'</div>';return;}
-  const canInvestigate=currentRole==='SPV_AREA';
+  const canInvestigate=['SPV_AREA','SPV_KITCHEN'].includes(currentRole);
   const canReview=['GM','OM','HR'].includes(currentRole);
   const labels={PENDING_INVESTIGATION:'Menunggu investigasi SPV',INVESTIGATION_PROCESS:'Investigasi berjalan',INVESTIGATION_SUBMITTED:'Laporan SPV terkirim',MANAGEMENT_REVIEW:'Review manajemen',NEED_REVISION:'Perlu revisi investigasi',APPROVED:'Disetujui manajemen',REJECTED:'Ditolak',EXECUTED:'Perubahan dieksekusi',CANCELLED:'Dibatalkan'};
   const recommendationLabels={PROMOTION:'Promosi',DEMOTION:'Demosi',DEACTIVATE:'Nonaktifkan Crew',MONITOR:'Monitor',NO_CHANGE:'Tidak ada perubahan',FURTHER_COACHING:'Coaching lanjutan'};
@@ -2634,7 +2634,7 @@ function renderAccountRoleManagement(){
   const requestedRoleSelect=$('accountRoleRequested');
   const requestForm=$('accountRoleRequestForm');
   const requestFormSection=requestForm?.closest('section');
-  const isSpvArea=currentRole==='SPV_AREA';
+  const isSpvArea=['SPV_AREA','SPV_KITCHEN'].includes(currentRole);
   const canSubmit=canSubmitAccountRoleChange();
   if(requestFormSection)requestFormSection.hidden=!canSubmit;
   if(!accountsHost||!requestsHost||!targetSelect)return;
@@ -2722,7 +2722,7 @@ $('accountRoleRequestForm')?.addEventListener('submit',async e=>{
   if(!target){showToast('Pilih akun terlebih dahulu.');return;}
   if(!requestedRole){showToast('Pilih role tujuan.');return;}
   if(!notes){showToast('Alasan perubahan role wajib diisi.');return;}
-  if(currentRole==='SPV_AREA' && requestedRole!=='spv_area'){showToast('SPV Area hanya dapat mengajukan Headbar menjadi SPV Area.');return;}
+  if(['SPV_AREA','SPV_KITCHEN'].includes(currentRole) && requestedRole!=='spv_area'){showToast('SPV Area hanya dapat mengajukan Headbar menjadi SPV Area.');return;}
   const button=$('accountRoleSubmitBtn');
   if(button){button.disabled=true;button.textContent='Mengirim...';}
   try{
@@ -2733,7 +2733,7 @@ $('accountRoleRequestForm')?.addEventListener('submit',async e=>{
     if(data?.success===false)throw new Error(data.message||'Pengajuan role gagal dibuat.');
     $('accountRoleRequestForm').reset();
     await loadAccountRoleManagement();
-    showToast(currentRole==='SPV_AREA'?'Pengajuan Headbar menjadi SPV Area berhasil dikirim ke GM.':'Pengajuan role berhasil dikirim. Perubahan menunggu persetujuan GM.');
+    showToast(['SPV_AREA','SPV_KITCHEN'].includes(currentRole)?'Pengajuan Headbar menjadi SPV Area berhasil dikirim ke GM.':'Pengajuan role berhasil dikirim. Perubahan menunggu persetujuan GM.');
   }catch(err){
     showToast('Gagal mengajukan perubahan role: '+(err?.message||'error'));
   }finally{
@@ -2781,7 +2781,7 @@ function currentCrewPosition(crew){
 }
 function canSubmitRoleRequest(){
   // SPV Area, OM, HR, and Headbar may submit within their respective limits.
-  return ['OM','HR','SPV_AREA','HEADBAR','OM_HR_SPV'].includes(currentRole);
+  return ['OM','HR','SPV_AREA','SPV_KITCHEN','HEADBAR','OM_HR_SPV'].includes(currentRole);
 }
 function canApproveRoleRequests(){
   // GM, OM, and HR may approve or reject crew-position requests.
