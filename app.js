@@ -2327,7 +2327,7 @@ async function loadCrewEvaluationCases(){
 function renderCrewEvaluationCases(){
   const host=$('crewEvaluationCaseList');if(!host)return;
   const panel=$('crewEvaluationWorkflow');
-  if(panel)panel.hidden=!['GM','OM','HR','SPV_AREA'].includes(currentRole);
+  if(panel)panel.hidden=!['GM','OM','HR','SPV_AREA','SPV_KITCHEN'].includes(currentRole);
   if(state.crewEvaluationError){host.innerHTML='<div class="empty">Kasus evaluasi belum dapat dimuat: '+esc(state.crewEvaluationError)+'</div>';return;}
   const canInvestigate=['SPV_AREA','SPV_KITCHEN'].includes(currentRole);
   const canReview=['GM','OM','HR'].includes(currentRole);
@@ -2987,7 +2987,7 @@ function renderRoleChangeRequests(){
 
 
 function sopProgressIsManagementViewer(){
-  return ['GM','OM','HR','SPV_KITCHEN'].includes(currentRole);
+  return ['GM','OM','HR'].includes(currentRole);
 }
 const SOP_PROGRESS_EXCLUDED_OUTLETS = new Set(['outlet tes 001']);
 function sopProgressOutlets(){
