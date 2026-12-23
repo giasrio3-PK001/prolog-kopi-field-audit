@@ -124,7 +124,7 @@ function renderNotificationBell(){
   const slot=$('notificationSlot');if(!slot)return;
   const items=Array.isArray(state.notifications)?state.notifications:[];
   const unread=items.filter(x=>!x.read_at).length;
-  slot.innerHTML='<button type="button" class="notification-bell" id="notificationBell" aria-label="Notifikasi">♧<span class="notification-count" '+(unread?'':'hidden')+'>'+unread+'</span></button><div class="notification-panel" id="notificationPanel" hidden><div class="notification-panel-head"><strong>Notifikasi</strong><button type="button" class="link-btn" id="notificationRefresh">Refresh</button></div><div class="notification-list">'+(items.length?items.map(n=>'<button type="button" class="notification-item '+(!n.read_at?'unread':'')+'" data-notification-id="'+esc(n.id)+'"><strong>'+esc(n.title)+'</strong><span>'+esc(n.message)+'</span><small>'+esc(new Date(n.created_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}))+'</small></button>').join(''):'<div class="notification-empty">Belum ada notifikasi.</div>')+'</div></div>';
+  slot.innerHTML='<button type="button" class="notification-bell" id="notificationBell" aria-label="Notifikasi">&#128276;<span class="notification-count" '+(unread?'':'hidden')+'>'+unread+'</span></button><div class="notification-panel" id="notificationPanel" hidden><div class="notification-panel-head"><strong>Notifikasi</strong><button type="button" class="link-btn" id="notificationRefresh">Refresh</button></div><div class="notification-list">'+(items.length?items.map(n=>'<button type="button" class="notification-item '+(!n.read_at?'unread':'')+'" data-notification-id="'+esc(n.id)+'"><strong>'+esc(n.title)+'</strong><span>'+esc(n.message)+'</span><small>'+esc(new Date(n.created_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}))+'</small></button>').join(''):'<div class="notification-empty">Belum ada notifikasi.</div>')+'</div></div>';
   $('notificationBell')?.addEventListener('click',()=>{const p=$('notificationPanel');if(p)p.hidden=!p.hidden;});
   $('notificationRefresh')?.addEventListener('click',loadNotifications);
   slot.querySelectorAll('[data-notification-id]').forEach(btn=>btn.addEventListener('click',async()=>{
@@ -404,13 +404,13 @@ async function initDB(){
 }
 
 const CURRENT_RELEASE = {
-  version: '2026.12.23.1',
-  title: 'Pembaruan Evaluasi Jabatan KPI 90 Hari',
-  date: '23 Desember 2026',
+  version: '2026.12.24.1',
+  title: 'Notifikasi Audit dan Evaluasi KPI',
+  date: '24 Desember 2026',
   items: [
-    {title:'Syarat evaluasi jabatan diperbarui',detail:'Kasus evaluasi otomatis baru dibuat setelah masa pengamatan mencapai 90 hari kalender dan terdapat audit valid pada minimal 30 tanggal berbeda dalam rolling 90 hari.'},
-    {title:'Perhitungan KPI lebih transparan',detail:'Semua penilaian indikator valid dalam 90 hari dihitung. Beberapa audit pada tanggal yang sama tetap dihitung sebagai satu hari aktif.'},
-    {title:'Kasus lama yang belum memenuhi syarat',detail:'Kasus otomatis yang belum memasuki investigasi dan tidak memenuhi ketentuan baru ditutup otomatis, tetapi riwayatnya tetap tersimpan.'}
+    {title:'Notifikasi audit lapangan',detail:'GM, OM, HR, dan SPV Area menerima notifikasi ketika Headbar / Outlet Leader berhasil mengirim audit.'},
+    {title:'Notifikasi evaluasi KPI 90 hari',detail:'Notifikasi dikirim ketika crew memenuhi syarat evaluasi dan kasus promosi atau penurunan berhasil dibuat untuk ditindaklanjuti.'},
+    {title:'Pusat notifikasi realtime',detail:'Lihat notifikasi terbaru, jumlah yang belum dibaca, dan tandai notifikasi sebagai sudah dibaca.'}
   ]
 };
 
