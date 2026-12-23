@@ -1,4 +1,4 @@
-const CACHE = 'prolog-field-audit-v11-network-first-20261204';
+const CACHE = 'prolog-field-audit-v12-kpi-90d-20261223';
 
 const ASSETS = [
   './',
