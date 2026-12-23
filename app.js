@@ -32,6 +32,7 @@ const state = {
   roleRequestCrewError: '',
   roleRequestCrewSource: '',
   crewEvaluationCases: [],
+  notifications: [],
   crewEvaluationError: '',
   lastSync: null,
   selectedSop: seed.sops?.[0]?.code || null
@@ -110,6 +111,29 @@ function showToast(msg){
   showToast._t = setTimeout(()=>t.classList.remove('show'), 2600);
 }
 
+async function loadNotifications(){
+  if(!db||!onlineMode||!currentUserId)return;
+  try{
+    const {data,error}=await db.from('user_notifications').select('id,event_key,notification_type,title,message,payload,created_at,read_at').eq('user_id',currentUserId).order('created_at',{ascending:false}).limit(30);
+    if(error)throw error;
+    state.notifications=Array.isArray(data)?data:[];
+    renderNotificationBell();
+  }catch(err){console.warn('Notifikasi belum dapat dimuat:',err?.message||err);}
+}
+function renderNotificationBell(){
+  const slot=$('notificationSlot');if(!slot)return;
+  const items=Array.isArray(state.notifications)?state.notifications:[];
+  const unread=items.filter(x=>!x.read_at).length;
+  slot.innerHTML='<button type="button" class="notification-bell" id="notificationBell" aria-label="Notifikasi"><svg viewBox="0 0 24 24" aria-hidden="true" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><span class="notification-count" '+(unread?'':'hidden')+'>'+unread+'</span></button><div class="notification-panel" id="notificationPanel" hidden><div class="notification-panel-head"><strong>Notifikasi</strong><button type="button" class="link-btn" id="notificationRefresh">Refresh</button></div><div class="notification-list">'+(items.length?items.map(n=>'<button type="button" class="notification-item '+(!n.read_at?'unread':'')+'" data-notification-id="'+esc(n.id)+'"><strong>'+esc(n.title)+'</strong><span>'+esc(n.message)+'</span><small>'+esc(new Date(n.created_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}))+'</small></button>').join(''):'<div class="notification-empty">Belum ada notifikasi.</div>')+'</div></div>';
+  $('notificationBell')?.addEventListener('click',()=>{const p=$('notificationPanel');if(p)p.hidden=!p.hidden;});
+  $('notificationRefresh')?.addEventListener('click',loadNotifications);
+  slot.querySelectorAll('[data-notification-id]').forEach(btn=>btn.addEventListener('click',async()=>{
+    const id=btn.dataset.notificationId;
+    const {error}=await db.from('user_notifications').update({read_at:new Date().toISOString()}).eq('id',id).eq('user_id',currentUserId);
+    if(error){showToast('Gagal menandai notifikasi: '+error.message);return;}
+    await loadNotifications();
+  }));
+}
 function statusFor(score){return score===5?'EXCELLENT':score===4?'GOOD':score===3?'COACHING':'BAD';}
 function riskFor(score){return score<=2?'HIGH':score===3?'MEDIUM':'LOW';}
 function coachingFor(score){return score<=3;}
@@ -351,6 +375,7 @@ async function initDB(){
     showReleaseNotesIfNeeded();
     setConnection('• Realtime aktif','connection');
     subscribeRealtime();
+    void loadNotifications();
 
     // Load role requests, account administration, and KPI in the background.
     // Failures here are isolated to their own panels and cannot block sign-in.
@@ -379,13 +404,13 @@ async function initDB(){
 }
 
 const CURRENT_RELEASE = {
-  version: '2026.12.04.2',
-  title: 'Pembaruan Prolog Kopi Field Audit',
-  date: '4 Desember 2026',
+  version: '2026.12.24.2',
+  title: 'Notifikasi sesuai kewenangan Headbar',
+  date: '24 Desember 2026',
   items: [
-    {title:'Penyegaran tampilan aplikasi',detail:'Navigasi, dashboard, kartu informasi, dan tata letak dibuat lebih konsisten dan mudah dibaca.'},
-    {title:'Akses SPV Kitchen diselaraskan',detail:'SPV Kitchen memperoleh akses manajemen dan Audit Lapangan setara SPV Area, dengan pengecualian pada menu SOP Progress.'},
-    {title:'Pemulihan sesi login',detail:'Saat halaman di-refresh, sesi akun dipulihkan tanpa menampilkan form login sesaat. Logout tetap mengakhiri sesi.'}
+    {title:'Notifikasi audit lapangan',detail:'GM, OM, HR, dan SPV Area menerima notifikasi ketika Headbar / Outlet Leader berhasil mengirim audit.'},
+    {title:'Notifikasi evaluasi KPI 90 hari',detail:'Notifikasi dikirim ketika crew memenuhi syarat evaluasi dan kasus promosi atau penurunan berhasil dibuat untuk ditindaklanjuti.'},
+    {title:'Notifikasi khusus Headbar',detail:'Headbar hanya menerima hasil keputusan pengajuan crew Part Time menjadi Full Time di outletnya. Ikon notifikasi disederhanakan.'}
   ]
 };
 
@@ -641,6 +666,7 @@ function subscribeRealtime(){
     .on('postgres_changes',{event:'*',schema:'public',table:'role_change_requests'},()=>loadRoleChangeRequests())
     .on('postgres_changes',{event:'*',schema:'public',table:'account_role_change_requests'},()=>{if(canViewAccountRoleManagement())loadAccountRoleManagement();})
     .on('postgres_changes',{event:'*',schema:'public',table:'user_roles',filter:'user_id=eq.'+currentUserId},()=>refreshCurrentUserRole())
+    .on('postgres_changes',{event:'*',schema:'public',table:'user_notifications',filter:'user_id=eq.'+currentUserId},()=>loadNotifications())
     .subscribe(status=>{
       if(status==='SUBSCRIBED') setConnection('● Realtime aktif','connection realtime');
     });
@@ -2288,7 +2314,7 @@ function crewPerformanceData(name){
 let crewKpiRows=[];
 let crewKpiLoadError='';
 function crewKpiLabel(value){
-  return ({PROMOTION_CANDIDATE:'Kandidat promosi',REVIEW_DOWNWARD:'Perlu review penurunan',MONITOR:'Monitor',INSUFFICIENT_DATA:'Data belum cukup'})[value]||value||'—';
+  return ({PROMOTION_CANDIDATE:'Kandidat promosi',REVIEW_DOWNWARD:'Perlu review penurunan',MONITOR:'Monitor',NO_DATA:'Belum ada penilaian',INSUFFICIENT_DATA:'Belum memenuhi syarat evaluasi'})[value]||value||'—';
 }
 function crewKpiBadge(value){
   const cls=value==='PROMOTION_CANDIDATE'?'ok':value==='REVIEW_DOWNWARD'?'bad':value==='MONITOR'?'warn':'neutral';
@@ -2330,18 +2356,21 @@ function renderCrewKpi(){
     host.innerHTML='<div class="empty">Belum ada data evaluasi yang dapat ditampilkan.</div>';
     return;
   }
-  const counts=['PROMOTION_CANDIDATE','REVIEW_DOWNWARD','MONITOR','INSUFFICIENT_DATA'].map(k=>[k,crewKpiRows.filter(r=>r.recommendation===k).length]);
+  const counts=['PROMOTION_CANDIDATE','REVIEW_DOWNWARD','MONITOR','NO_DATA','INSUFFICIENT_DATA'].map(k=>[k,crewKpiRows.filter(r=>r.recommendation===k).length]);
   summary.innerHTML=counts.map(([k,v])=>'<div class="kpi"><div class="v">'+v+'</div><div class="l">'+esc(crewKpiLabel(k))+'</div></div>').join('');
   const q=norm($('crewKpiSearch')?.value||'');
   const filter=$('crewKpiRecommendationFilter')?.value||'ALL';
   const rows=crewKpiRows.filter(r=>(filter==='ALL'||r.recommendation===filter)&&(!q||[r.crew_id,r.crew_name,r.current_outlet,r.master_position].some(v=>norm(v).includes(q))));
-  status.textContent=rows.length+' crew ditampilkan · Jendela evaluasi: 90 hari · Minimum: 5 sesi audit.';
+  status.textContent=rows.length+' crew ditampilkan · Pengamatan rolling 90 hari · Syarat kasus otomatis: minimal 30 hari aktif berbeda.';
   host.innerHTML=rows.map(r=>{
     const score=r.avg_score_90d===null||r.avg_score_90d===undefined?'—':Number(r.avg_score_90d).toFixed(2);
     const sample=Number(r.audit_session_count_90d||0);
-    const actionable=sample>=5 && ['OM','HR','SPV_AREA','SPV_KITCHEN','OM_HR_SPV'].includes(currentRole) && ['PROMOTION_CANDIDATE','REVIEW_DOWNWARD'].includes(r.recommendation);
+    const indicatorCount=Number(r.total_indicator_ratings_90d||0);
+    const activeDays=Number(r.active_days_90d||0);
+    const observationDays=Math.min(90,Number(r.observation_days||0));
+    const actionable=['OM','HR','SPV_AREA','SPV_KITCHEN','OM_HR_SPV'].includes(currentRole) && ['PROMOTION_CANDIDATE','REVIEW_DOWNWARD'].includes(r.recommendation);
     const actionLabel=r.recommendation==='PROMOTION_CANDIDATE'?'Buat pengajuan promosi':'Buat pengajuan demosi';
-    return '<article class="crew-performance-card"><div class="crew-performance-card-head"><div class="crew-performance-identity"><strong>'+esc(r.crew_name||'Nama tidak tersedia')+'</strong><span class="master-id">'+esc(r.crew_id||'')+'</span><div class="row-sub">'+esc(r.current_outlet||'Outlet tidak tercatat')+' · '+esc(r.master_position||'Jabatan tidak tercatat')+'</div></div><div class="crew-performance-score"><strong>'+score+'</strong><small>Rata-rata / 5</small></div></div><div class="crew-performance-metrics"><span class="mini">'+sample+'/5 sesi minimum</span><span class="mini">'+Number(r.total_indicator_ratings_90d||0)+' penilaian indikator</span><span class="mini">Audit terakhir: '+esc(r.last_audit_date_90d||'—')+'</span></div>'+crewKpiBadge(r.recommendation)+(sample<5?'<div class="performance-no-data">Belum memenuhi sampel minimum. Rekomendasi belum dapat ditetapkan.</div>':'')+(actionable?'<div style="margin-top:12px"><button type="button" class="primary-btn small-btn" data-kpi-request="'+esc(r.crew_id)+'" data-kpi-request-type="'+(r.recommendation==='PROMOTION_CANDIDATE'?'promotion':'demotion')+'">'+actionLabel+'</button></div>':'')+'</article>';
+    return '<article class="crew-performance-card"><div class="crew-performance-card-head"><div class="crew-performance-identity"><strong>'+esc(r.crew_name||'Nama tidak tersedia')+'</strong><span class="master-id">'+esc(r.crew_id||'')+'</span><div class="row-sub">'+esc(r.current_outlet||'Outlet tidak tercatat')+' · '+esc(r.master_position||'Jabatan tidak tercatat')+'</div></div><div class="crew-performance-score"><strong>'+score+'</strong><small>Rata-rata / 5</small></div></div><div class="crew-performance-metrics"><span class="mini">'+indicatorCount+' penilaian indikator valid</span><span class="mini">'+activeDays+'/30 hari aktif</span><span class="mini">'+observationDays+'/90 hari pengamatan</span><span class="mini">'+sample+' sesi audit (informasi)</span><span class="mini">Audit terakhir: '+esc(r.last_audit_date_90d||'—')+'</span></div><div class="row-sub">Awal pengamatan: '+esc(r.first_valid_audit_date||'Belum ada audit valid')+'</div>'+crewKpiBadge(r.recommendation)+(actionable?'<div style="margin-top:12px"><button type="button" class="primary-btn small-btn" data-kpi-request="'+esc(r.crew_id)+'" data-kpi-request-type="'+(r.recommendation==='PROMOTION_CANDIDATE'?'promotion':'demotion')+'">'+actionLabel+'</button></div>':'')+'</article>';;
   }).join('')||'<div class="empty">Tidak ada crew sesuai filter.</div>';
   host.querySelectorAll('[data-kpi-request]').forEach(button=>button.addEventListener('click',()=>{
     const crewId=button.dataset.kpiRequest;
@@ -2355,7 +2384,7 @@ function renderCrewKpi(){
     if(crewSelect && [...crewSelect.options].some(option=>option.value===crewId))crewSelect.value=crewId;
     updateRoleRequestTypeFields();
     $('roleRequestRole').value='';
-    $('roleRequestNotes').value='Rekomendasi KPI 90 hari: '+crewKpiLabel(row.recommendation)+'. Rata-rata '+Number(row.avg_score_90d).toFixed(2)+'/5 dari '+Number(row.audit_session_count_90d)+' sesi audit. Target jabatan ditentukan melalui review manajemen.';
+    $('roleRequestNotes').value='Rekomendasi KPI 90 hari: '+crewKpiLabel(row.recommendation)+'. Rata-rata '+Number(row.avg_score_90d).toFixed(2)+'/5 dari '+Number(row.total_indicator_ratings_90d||0)+' penilaian indikator valid. Hari aktif '+Number(row.active_days_90d||0)+'/30; masa pengamatan '+Math.min(90,Number(row.observation_days||0))+'/90 hari. Tercatat '+Number(row.audit_session_count_90d||0)+' sesi audit. Target jabatan ditentukan melalui review manajemen.';
     switchTab('rolechange');
     $('roleRequestFormCard')?.scrollIntoView({behavior:'smooth',block:'start'});
     showToast('Crew dan jenis pengajuan diisi dari rekomendasi KPI. Pilih jabatan tujuan sebelum mengirim.');
@@ -2389,7 +2418,10 @@ function renderCrewEvaluationCases(){
     const date=new Date(value);
     return Number.isNaN(date.getTime())?esc(value):esc(date.toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'})+' WIB');
   };
-  host.innerHTML=(state.crewEvaluationCases||[]).map(row=>{
+  const allCases=state.crewEvaluationCases||[];
+  const activeCases=allCases.filter(row=>row.status!=='CANCELLED');
+  const cancelledCases=allCases.filter(row=>row.status==='CANCELLED');
+  const renderCaseCards=caseRows=>caseRows.map(row=>{
     const investigationRelation=row.crew_evaluation_investigations;
     const inv=Array.isArray(investigationRelation)?(investigationRelation[0]||null):(investigationRelation&&typeof investigationRelation==='object'?investigationRelation:null);
     const reviews=Array.isArray(row.crew_evaluation_reviews)?row.crew_evaluation_reviews:[];
@@ -2400,8 +2432,11 @@ function renderCrewEvaluationCases(){
     const evidenceItems=Array.isArray(inv?.evidence_urls)?inv.evidence_urls:[];
     const reviewsHtml=reviews.length?'<section class="evaluation-report-section"><h4>Riwayat Review Manajemen</h4><div class="evaluation-review-history">'+reviews.map(review=>'<article class="evaluation-review-entry"><strong>'+esc(review.reviewer_email||'Manajemen')+' · '+esc(review.reviewer_role||'')+'</strong><span>'+esc(review.action||'—')+' · '+formatReportDate(review.created_at)+'</span>'+(review.notes?'<p>'+esc(review.notes)+'</p>':'')+'</article>').join('')+'</div></section>':'';
     const reportDetails=inv?'<details class="evaluation-report" data-eval-report><summary><span><strong>Lihat Laporan Investigasi</strong><small>Investigasi oleh '+esc(inv.investigated_by_email||'SPV Area')+' · '+formatReportDate(inv.submitted_at)+'</small></span><span class="evaluation-report-summary-tag">'+esc(recommendationLabels[inv.recommended_action]||inv.recommended_action||'Rekomendasi belum tercatat')+'</span></summary><div class="evaluation-report-body"><div class="evaluation-report-meta"><span>Pelapor: <strong>'+esc(inv.investigated_by_email||'SPV Area')+'</strong></span><span>Dikirim: <strong>'+formatReportDate(inv.submitted_at)+'</strong></span></div><section class="evaluation-report-section"><h4>Hasil Investigasi Lapangan</h4><div class="evaluation-report-grid">'+reportField('Kondisi outlet',inv.outlet_condition)+reportField('Performa aktual crew',inv.crew_performance)+reportField('Pemahaman dan penerapan SOP',inv.sop_understanding)+reportField('Riwayat coaching',inv.coaching_history)+reportField('Analisis akar masalah',inv.root_cause)+'</div></section><section class="evaluation-report-section"><h4>Rekomendasi SPV Area</h4><div class="evaluation-report-grid">'+reportField('Rekomendasi',recommendationLabels[inv.recommended_action]||inv.recommended_action)+reportField('Jabatan yang direkomendasikan',positionLabels[inv.recommended_position]||inv.recommended_position||'Tidak diperlukan untuk rekomendasi ini')+reportField('Catatan laporan',inv.report_notes)+'</div></section><section class="evaluation-report-section"><h4>Bukti Investigasi</h4><p class="evaluation-report-hint">'+(evidenceItems.length?evidenceItems.length+' item bukti tersimpan. Pilih foto untuk memperbesar atau tautan untuk membuka dokumen.':'Belum ada foto atau URL evidence pada laporan ini.')+'</p><div class="investigation-evidence-grid" data-eval-evidence="'+esc(JSON.stringify(evidenceItems))+'"></div></section>'+reviewsHtml+managerActions+'</div></details>':'';
-    return '<article class="crew-performance-card"><div class="crew-performance-card-head"><div class="crew-performance-identity"><strong>'+esc(row.crew_name)+'</strong><span class="master-id">'+esc(row.crew_id)+'</span><div class="row-sub">'+esc(row.outlet||'-')+' · '+esc(row.current_position||'-')+'</div></div><div class="crew-performance-score"><strong>'+Number(row.avg_score).toFixed(2)+'</strong><small>KPI / 5</small></div></div><div class="crew-performance-metrics"><span class="mini">'+type+'</span><span class="mini">'+row.audit_session_count+'/5 sesi minimum</span><span class="mini">'+row.indicator_count+' indikator</span><span class="mini">'+esc(row.last_audit_date||'-')+'</span></div>'+statusBadge(labels[row.status]||row.status)+reportDetails+investigationForm+'</article>';
-  }).join('')||'<div class="empty">Belum ada kasus evaluasi KPI yang perlu ditindaklanjuti.</div>';
+    const resolutionNote=row.system_resolution_note?'<p class="performance-method-note">'+esc(row.system_resolution_note)+'</p>':'';
+    return '<article class="crew-performance-card"><div class="crew-performance-card-head"><div class="crew-performance-identity"><strong>'+esc(row.crew_name)+'</strong><span class="master-id">'+esc(row.crew_id)+'</span><div class="row-sub">'+esc(row.outlet||'-')+' · '+esc(row.current_position||'-')+'</div></div><div class="crew-performance-score"><strong>'+Number(row.avg_score).toFixed(2)+'</strong><small>KPI / 5</small></div></div><div class="crew-performance-metrics"><span class="mini">'+type+'</span><span class="mini">'+row.indicator_count+' penilaian indikator</span><span class="mini">'+Number(row.active_days_count||0)+' hari aktif</span><span class="mini">'+row.audit_session_count+' sesi audit</span><span class="mini">'+esc(row.last_audit_date||'-')+'</span></div>'+statusBadge(labels[row.status]||row.status)+resolutionNote+reportDetails+investigationForm+'</article>';
+  }).join('');
+  host.innerHTML=renderCaseCards(activeCases)+(cancelledCases.length?'<details class="evaluation-report"><summary>Riwayat kasus dibatalkan ('+cancelledCases.length+')</summary>'+renderCaseCards(cancelledCases)+'</details>':'');
+  if(!host.innerHTML)host.innerHTML='<div class="empty">Belum ada kasus evaluasi KPI yang perlu ditindaklanjuti.</div>';
 
   // Signed URLs for private Storage objects are generated when a report is opened,
   // not when the case list first renders, so the link stays fresh for review.

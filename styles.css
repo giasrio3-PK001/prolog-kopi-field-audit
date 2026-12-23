@@ -471,3 +471,20 @@ input:focus,select:focus,textarea:focus{
 }
 @keyframes appBootSpin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.app-boot-spinner{animation:none}}
+
+/* In-app notifications */
+.notification-slot{position:relative;display:flex;align-items:center}
+.notification-bell{position:relative;width:42px;height:42px;border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--ink);font-size:21px;cursor:pointer}
+.notification-count{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:20px;background:#b42318;color:#fff;font-size:10px;font-weight:800;line-height:17px}
+.notification-count[hidden]{display:none}
+.notification-panel{position:absolute;z-index:1500;right:0;top:calc(100% + 9px);width:min(360px,calc(100vw - 28px));max-height:min(70vh,520px);overflow:auto;border:1px solid var(--line);border-radius:14px;background:#fff;box-shadow:0 14px 40px rgba(0,0,0,.16)}
+.notification-panel[hidden]{display:none}
+.notification-panel-head{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;padding:13px 14px;background:#fff;border-bottom:1px solid var(--line)}
+.notification-list{display:grid}
+.notification-item{display:grid;gap:5px;padding:12px 14px;border:0;border-bottom:1px solid #f0ece7;background:#fff;text-align:left;cursor:pointer}
+.notification-item.unread{background:#fbf6ef}
+.notification-item strong{font-size:12px;color:var(--ink)}
+.notification-item span{font-size:11px;line-height:1.45;color:var(--muted)}
+.notification-item small{font-size:10px;color:#988d82}
+.notification-empty{padding:22px;text-align:center;color:var(--muted);font-size:12px}
+@media(max-width:600px){.notification-bell{width:36px;height:36px}.notification-panel{right:-80px}}
