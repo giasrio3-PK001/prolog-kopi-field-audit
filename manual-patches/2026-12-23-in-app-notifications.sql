@@ -41,6 +41,7 @@ begin
 end $$;
 drop trigger if exists trg_notify_audit_session_submitted on public.audit_sessions;
 create trigger trg_notify_audit_session_submitted after insert on public.audit_sessions for each row execute function public.notify_audit_session_submitted();
+revoke all on function public.notify_audit_session_submitted() from public,anon,authenticated;
 
 create or replace function public.notify_crew_kpi_review_case()
 returns trigger language plpgsql security definer set search_path = '' as $$
@@ -59,6 +60,7 @@ begin
 end $$;
 drop trigger if exists trg_notify_crew_kpi_review_case on public.crew_evaluation_cases;
 create trigger trg_notify_crew_kpi_review_case after insert on public.crew_evaluation_cases for each row execute function public.notify_crew_kpi_review_case();
+revoke all on function public.notify_crew_kpi_review_case() from public,anon,authenticated;
 do $$ begin alter publication supabase_realtime add table public.user_notifications; exception when duplicate_object then null; end $$;
 comment on table public.user_notifications is 'Per-user in-app notification inbox. Server-created and idempotent per user/event.';
 commit;
