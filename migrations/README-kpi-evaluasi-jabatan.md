@@ -2,13 +2,13 @@
 
 ## Intended policy
 - Rolling 90-day evaluation window.
-- At least 5 audit sessions per crew before a recommendation is generated; indicator rows are not sessions.
+- No minimum audit-session count is required. A recommendation is calculated from all valid indicator-rating rows linked to the crew within the rolling 90-day window.
 - For new audits, one non-null `audit_group_id` represents one session.
 - Legacy audits without `audit_group_id` are provisionally grouped by crew, date, outlet, and auditor. Treat this count as an estimate, not verified historical session identity.
 - Average < 2.50: downward review candidate; not an automatic demotion.
 - Average > 3.70: promotion candidate; not an automatic promotion.
 - 2.50 through 3.70 inclusive: monitor.
-- Under 5 records: insufficient data.
+- No valid indicator-rating rows: `NO_DATA` (no average and no KPI recommendation).
 - Approval and personnel action remain manual and require authorized decision-makers.
 - SPV Area is not a crew target position.
 
@@ -24,13 +24,13 @@
 - KPI uses stable text `crew_id` linkage, not display name.
 - A non-empty `audit_group_id` identifies one session per crew; indicator rows in the same group count as one session.
 - Legacy rows without `audit_group_id` are conservatively grouped by `crew_id + audit_date + outlet + auditor`. This can merge separate same-day sessions by the same auditor at the same outlet; legacy data cannot reliably disambiguate them.
-- KPI average score is calculated across indicator rows; the minimum-data threshold is calculated from sessions.
+- KPI average score is calculated across all valid indicator-rating rows. `audit_session_count_90d` is informational only and never qualifies or blocks a recommendation.
 - Legacy session grouping can overcount or undercount if one real session spans different dates/outlets/auditors, or separate sessions share the same grouping fields.
 - Legacy backfill only attaches records where normalized name uniquely matches exactly one master crew.
 - Ambiguous and unmatched audit history remains unlinked for review.
 - Do not link audit records based on outlet alone or fuzzy name matching without human review.
 - KPI uses one current active assignment for the displayed current outlet; historical audit outlet is retained on each audit row.
-- Average score is calculated across indicator ratings; the minimum-sample gate uses distinct inferred/explicit audit sessions.
+- Average score is calculated across valid indicator ratings; distinct inferred/explicit audit sessions are retained only as informational context.
 
 ## Rollout order
 1. Run the read-only crew mapping review SQL and review its results.
@@ -47,8 +47,8 @@ The KPI and review views are security-invoker views. They depend on base-table R
 ## Development status
 - App audit form now selects crew by `crew_id` and includes it on new audit records.
 - SQL migration was adapted to the confirmed schema.
-- Migration has not been executed in production Supabase.
-- App changes remain on development branch until validation.
+- The 2026-12-23 SQL patch is available at `manual-patches/2026-12-23-kpi-90d-accumulated-indicators.sql`; it has not yet been applied to Supabase Dev or Production.
+- Apply and verify the SQL patch in Development before using the matching app build for KPI validation. Do not apply it directly to Production.
 
 ## Audit-session V1 rollout — 2026-12-02
 
@@ -99,3 +99,13 @@ worker cache was bumped to `prolog-field-audit-v10-audit-validation`.
   session priority to HIGH.
 
 No migration in this branch has been executed against Supabase as of this note.
+
+
+## KPI accumulated-indicator rule update — 2026-12-23
+
+- The 5-session minimum has been removed from the KPI view, automated case synchronization, and the case table constraint.
+- Every valid indicator-rating row in the rolling 90-day window contributes equally to the average.
+- Audit session count remains visible as supporting information only; it does not affect the score, recommendation, or case eligibility.
+- A crew with zero valid indicator-rating rows receives `NO_DATA`, not `MONITOR`.
+- Existing thresholds are unchanged: below 2.50 = downward review candidate; above 3.70 = promotion candidate; 2.50 through 3.70 inclusive = monitor.
+- Automated cases remain recommendations only. SPV Area investigation and management review/approval are still required before any personnel action.
