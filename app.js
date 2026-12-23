@@ -32,6 +32,7 @@ const state = {
   roleRequestCrewError: '',
   roleRequestCrewSource: '',
   crewEvaluationCases: [],
+  notifications: [],
   crewEvaluationError: '',
   lastSync: null,
   selectedSop: seed.sops?.[0]?.code || null
@@ -110,6 +111,29 @@ function showToast(msg){
   showToast._t = setTimeout(()=>t.classList.remove('show'), 2600);
 }
 
+async function loadNotifications(){
+  if(!db||!onlineMode||!currentUserId)return;
+  try{
+    const {data,error}=await db.from('user_notifications').select('id,event_key,notification_type,title,message,payload,created_at,read_at').eq('user_id',currentUserId).order('created_at',{ascending:false}).limit(30);
+    if(error)throw error;
+    state.notifications=Array.isArray(data)?data:[];
+    renderNotificationBell();
+  }catch(err){console.warn('Notifikasi belum dapat dimuat:',err?.message||err);}
+}
+function renderNotificationBell(){
+  const slot=$('notificationSlot');if(!slot)return;
+  const items=Array.isArray(state.notifications)?state.notifications:[];
+  const unread=items.filter(x=>!x.read_at).length;
+  slot.innerHTML='<button type="button" class="notification-bell" id="notificationBell" aria-label="Notifikasi">♧<span class="notification-count" '+(unread?'':'hidden')+'>'+unread+'</span></button><div class="notification-panel" id="notificationPanel" hidden><div class="notification-panel-head"><strong>Notifikasi</strong><button type="button" class="link-btn" id="notificationRefresh">Refresh</button></div><div class="notification-list">'+(items.length?items.map(n=>'<button type="button" class="notification-item '+(!n.read_at?'unread':'')+'" data-notification-id="'+esc(n.id)+'"><strong>'+esc(n.title)+'</strong><span>'+esc(n.message)+'</span><small>'+esc(new Date(n.created_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}))+'</small></button>').join(''):'<div class="notification-empty">Belum ada notifikasi.</div>')+'</div></div>';
+  $('notificationBell')?.addEventListener('click',()=>{const p=$('notificationPanel');if(p)p.hidden=!p.hidden;});
+  $('notificationRefresh')?.addEventListener('click',loadNotifications);
+  slot.querySelectorAll('[data-notification-id]').forEach(btn=>btn.addEventListener('click',async()=>{
+    const id=btn.dataset.notificationId;
+    const {error}=await db.from('user_notifications').update({read_at:new Date().toISOString()}).eq('id',id).eq('user_id',currentUserId);
+    if(error){showToast('Gagal menandai notifikasi: '+error.message);return;}
+    await loadNotifications();
+  }));
+}
 function statusFor(score){return score===5?'EXCELLENT':score===4?'GOOD':score===3?'COACHING':'BAD';}
 function riskFor(score){return score<=2?'HIGH':score===3?'MEDIUM':'LOW';}
 function coachingFor(score){return score<=3;}
@@ -351,6 +375,7 @@ async function initDB(){
     showReleaseNotesIfNeeded();
     setConnection('• Realtime aktif','connection');
     subscribeRealtime();
+    void loadNotifications();
 
     // Load role requests, account administration, and KPI in the background.
     // Failures here are isolated to their own panels and cannot block sign-in.
@@ -641,6 +666,7 @@ function subscribeRealtime(){
     .on('postgres_changes',{event:'*',schema:'public',table:'role_change_requests'},()=>loadRoleChangeRequests())
     .on('postgres_changes',{event:'*',schema:'public',table:'account_role_change_requests'},()=>{if(canViewAccountRoleManagement())loadAccountRoleManagement();})
     .on('postgres_changes',{event:'*',schema:'public',table:'user_roles',filter:'user_id=eq.'+currentUserId},()=>refreshCurrentUserRole())
+    .on('postgres_changes',{event:'*',schema:'public',table:'user_notifications',filter:'user_id=eq.'+currentUserId},()=>loadNotifications())
     .subscribe(status=>{
       if(status==='SUBSCRIBED') setConnection('● Realtime aktif','connection realtime');
     });
