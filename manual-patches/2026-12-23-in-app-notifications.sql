@@ -4,7 +4,7 @@ create table if not exists public.user_notifications (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   event_key text not null,
-  notification_type text not null check (notification_type in ('AUDIT_SUBMITTED','KPI_REVIEW')),
+  notification_type text not null check (notification_type in ('AUDIT_SUBMITTED','KPI_REVIEW','HEADBAR_REQUEST_DECISION')),
   title text not null,
   message text not null,
   payload jsonb not null default '{}'::jsonb,
@@ -64,3 +64,30 @@ revoke all on function public.notify_crew_kpi_review_case() from public,anon,aut
 do $$ begin alter publication supabase_realtime add table public.user_notifications; exception when duplicate_object then null; end $$;
 comment on table public.user_notifications is 'Per-user in-app notification inbox. Server-created and idempotent per user/event.';
 commit;
+
+-- Headbar receives only approval/rejection results for its own Part Time -> Full Time requests.
+create or replace function public.notify_headbar_part_time_full_time_decision()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare v_event_key text; v_decision text;
+begin
+ if new.status not in ('approved','rejected') or old.status is not distinct from new.status then return new; end if;
+ if lower(replace(replace(trim(coalesce(new.requester_current_role,'')),' ','_'),'-','_')) <> 'headbar' then return new; end if;
+ if lower(replace(replace(trim(coalesce(new.current_position,'')),' ','_'),'-','_')) <> 'part_time'
+    or lower(replace(replace(trim(coalesce(new.requested_role,'')),' ','_'),'-','_')) <> 'full_time'
+    or coalesce(new.request_type,'') <> 'promotion' then return new; end if;
+ v_decision:=case when new.status='approved' then 'disetujui' else 'ditolak' end;
+ v_event_key:='headbar-pt-ft-decision:'||new.id::text||':'||new.status;
+ insert into public.user_notifications(user_id,event_key,notification_type,title,message,payload)
+ select distinct oa.user_id,v_event_key,'HEADBAR_REQUEST_DECISION',
+  case when new.status='approved' then 'Pengajuan Part Time → Full Time disetujui' else 'Pengajuan Part Time → Full Time ditolak' end,
+  format('Pengajuan crew %s di outlet %s %s oleh %s.',coalesce(new.subject_crew_name,'—'),coalesce(new.subject_outlet,'—'),v_decision,coalesce(new.reviewed_by_email,'reviewer')),
+  jsonb_build_object('request_id',new.id,'crew_id',new.subject_crew_id,'crew_name',new.subject_crew_name,'outlet',new.subject_outlet,'requested_role',new.requested_role,'status',new.status,'reviewed_at',new.reviewed_at,'review_notes',new.notes)
+ from public.outlet_access_assignments oa join public.user_roles ur on ur.user_id=oa.user_id
+ where oa.is_active is true and oa.outlet=new.subject_outlet and oa.user_id=new.requested_by
+ and lower(replace(replace(trim(ur.role),' ','_'),'-','_'))='headbar'
+ on conflict(user_id,event_key) do nothing;
+ return new;
+end $$;
+drop trigger if exists trg_notify_headbar_part_time_full_time_decision on public.role_change_requests;
+create trigger trg_notify_headbar_part_time_full_time_decision after update of status on public.role_change_requests for each row execute function public.notify_headbar_part_time_full_time_decision();
+revoke all on function public.notify_headbar_part_time_full_time_decision() from public,anon,authenticated;
