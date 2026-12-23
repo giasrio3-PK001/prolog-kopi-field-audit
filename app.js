@@ -404,13 +404,13 @@ async function initDB(){
 }
 
 const CURRENT_RELEASE = {
-  version: '2026.12.24.1',
-  title: 'Notifikasi Audit dan Evaluasi KPI',
+  version: '2026.12.24.2',
+  title: 'Notifikasi sesuai kewenangan Headbar',
   date: '24 Desember 2026',
   items: [
     {title:'Notifikasi audit lapangan',detail:'GM, OM, HR, dan SPV Area menerima notifikasi ketika Headbar / Outlet Leader berhasil mengirim audit.'},
     {title:'Notifikasi evaluasi KPI 90 hari',detail:'Notifikasi dikirim ketika crew memenuhi syarat evaluasi dan kasus promosi atau penurunan berhasil dibuat untuk ditindaklanjuti.'},
-    {title:'Pusat notifikasi realtime',detail:'Lihat notifikasi terbaru, jumlah yang belum dibaca, dan tandai notifikasi sebagai sudah dibaca.'}
+    {title:'Notifikasi khusus Headbar',detail:'Headbar hanya menerima hasil keputusan pengajuan crew Part Time menjadi Full Time di outletnya. Ikon notifikasi disederhanakan.'}
   ]
 };
 
